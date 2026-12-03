@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>N.C.S.S. | Navjawan Commando Security Services Pvt. Ltd. (OPC)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: { 950: '#070B14', 900: '#0B1120', 800: '#111827', 700: '#1E293B' },
+            gold: { 400: '#F5B82E', 500: '#D97706', 600: '#B45309' },
+            crimson: { 500: '#EF4444', 600: '#DC2626', 700: '#B91C1C' }
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Rajdhani', 'Oswald', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Oswald:wght@500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    html, body { max-width: 100%; overflow-x: hidden; }
+    body { font-family: 'Inter', sans-serif; transition: background-color 0.35s ease, color 0.35s ease; }
+    .font-display { font-family: 'Rajdhani', 'Oswald', sans-serif; }
+    .dark .tactical-grid {
+      background-image: linear-gradient(to right, rgba(245, 184, 46, 0.06) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(245, 184, 46, 0.06) 1px, transparent 1px);
+      background-size: 42px 42px;
+    }
+    .tactical-grid {
+      background-image: linear-gradient(to right, rgba(15, 23, 42, 0.05) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(15, 23, 42, 0.05) 1px, transparent 1px);
+      background-size: 42px 42px;
+    }
+    @keyframes marqueeScroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+    .marquee-track { display: flex; width: max-content; animation: marqueeScroll 32s linear infinite; }
+    .marquee-wrapper:hover .marquee-track { animation-play-state: paused; }
+    .partner-card { transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+    .partner-card .partner-brand { filter: grayscale(85%) opacity(0.8); transition: all 0.35s ease; }
+    .partner-card:hover .partner-brand { filter: grayscale(0%) opacity(1); transform: scale(1.06); }
+    .partner-card:hover { transform: translateY(-6px); border-color: #F5B82E !important; box-shadow: 0 12px 30px -8px rgba(245, 184, 46, 0.28); }
+    .partner-card .sector-pill { transform: translateY(8px); opacity: 0; transition: all 0.3s ease; }
+    .partner-card:hover .sector-pill { transform: translateY(0); opacity: 1; }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+    .animate-shake { animation: shake 0.42s ease-in-out; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    .dark ::-webkit-scrollbar-track { background: #070B14; }
+    .dark ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-track { background: #F1F5F9; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #F5B82E; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-obsidian-950 dark:text-slate-100 antialiased selection:bg-gold-400 selection:text-obsidian-950">
+  <div id="toast-container" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-[120] flex flex-col gap-2 sm:max-w-sm pointer-events-none"></div>
+
+  <header class="sticky top-0 z-50 w-full bg-white/90 dark:bg-obsidian-950/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 transition-colors">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between gap-2 h-16 sm:h-20">
+        <a href="#hero" class="flex items-center gap-2 sm:gap-3 group min-w-0">
+          <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white p-0.5 shadow-md border-2 border-amber-400 dark:border-gold-400 overflow-hidden shrink-0 group-hover:scale-105 transition">
+            <img class="ncss-logo-img w-full h-full object-contain" alt="N.C.S.S. Official Logo" />
+          </div>
+          <div class="min-w-0">
+            <span class="font-display text-xl sm:text-2xl font-bold tracking-wider text-slate-900 dark:text-white block leading-none truncate">N.C.S.S.</span>
+            <span class="text-[8px] sm:text-[10px] uppercase tracking-[0.06em] sm:tracking-[0.2em] text-amber-600 dark:text-gold-400 font-bold block truncate">The Total Protection Solution</span>
+          </div>
+        </a>
+        <nav class="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600 dark:text-slate-300">
+          <a href="#about" class="hover:text-amber-600 dark:hover:text-gold-400 transition">About</a>
+          <a href="#leadership" class="hover:text-amber-600 dark:hover:text-gold-400 transition">Leadership</a>
+          <a href="#analytics" class="hover:text-amber-600 dark:hover:text-gold-400 transition">Analytics</a>
+          <a href="#clients" class="hover:text-amber-600 dark:hover:text-gold-400 transition">Partners</a>
+          <a href="#gallery" class="hover:text-amber-600 dark:hover:text-gold-400 transition">Gallery</a>
+          <a href="#estimator" class="hover:text-amber-600 dark:hover:text-gold-400 transition">Estimator</a>
+          <a href="#contact" class="hover:text-amber-600 dark:hover:text-gold-400 transition">Contact</a>
+        </nav>
+        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <button id="theme-toggle" onclick="toggleTheme()" title="Switch Dark / Light Theme"
+            class="p-2 sm:p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-obsidian-800 dark:hover:bg-obsidian-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-gold-400 transition shrink-0">
+            <i data-lucide="sun" class="w-4 h-4 sm:w-5 sm:h-5 hidden dark:block"></i>
+            <i data-lucide="moon" class="w-4 h-4 sm:w-5 sm:h-5 block dark:hidden"></i>
+          </button>
+          <button onclick="openLockedPortalModal()"
+            class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 hover:from-gold-400 hover:to-amber-400 text-obsidian-950 font-bold text-xs sm:text-sm shadow-md transition transform hover:-translate-y-0.5 whitespace-nowrap shrink-0">
+            <i data-lucide="lock" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+            <span class="hidden sm:inline">Portal Login</span>
+            <span class="sm:hidden">Login</span>
+          </button>
+          <button onclick="toggleMobileMenu()" class="lg:hidden p-2 sm:p-2.5 rounded-xl bg-slate-100 dark:bg-obsidian-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 shrink-0">
+            <i data-lucide="menu" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div id="mobile-menu" class="hidden lg:hidden bg-white dark:bg-obsidian-900 border-b border-slate-200 dark:border-slate-800 px-4 py-4 space-y-1.5 text-sm font-medium">
+      <a href="#about" onclick="toggleMobileMenu()" class="block px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-obsidian-800">About & Mission</a>
+      <a href="#leadership" onclick="toggleMobileMenu()" class="block px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-obsidian-800">Leadership Team</a>
+      <a href="#analytics" onclick="toggleMobileMenu()" class="block px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-obsidian-800">Industry Analytics</a>
+      <a href="#clients" onclick="toggleMobileMenu()" class="block px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-obsidian-800">Esteemed Partners</a>
+      <a href="#gallery" onclick="toggleMobileMenu()" class="block px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-obsidian-800">Photo Gallery</a>
+      <a href="#estimator" onclick="toggleMobileMenu()" class="block px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-obsidian-800">Deployment Estimator</a>
+      <a href="#contact" onclick="toggleMobileMenu()" class="block px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-obsidian-800">Contact Us</a>
+    </div>
+  </header>
+
+  <section id="hero" class="relative overflow-hidden tactical-grid pt-14 pb-20 lg:pt-24 lg:pb-28">
+    <div class="absolute inset-0 z-0 opacity-15 dark:opacity-20 pointer-events-none">
+      <img src="https://images.unsplash.com/photo-1582139329536-e7284fece509?auto=format&fit=crop&w=1800&q=80" onerror="this.style.display='none'" alt="Security Operations Backdrop" class="w-full h-full object-cover" />
+      <div class="absolute inset-0 bg-gradient-to-b from-slate-50/90 via-slate-50/80 to-slate-50 dark:from-obsidian-950/90 dark:via-obsidian-950/80 dark:to-obsidian-950"></div>
+    </div>
+    <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <div class="flex flex-wrap items-center justify-center gap-2.5 mb-7">
+        <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-gold-400/15 dark:text-gold-400 border border-amber-300 dark:border-gold-400/40">PSARA 10/7(2) 2005</span>
+        <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-200/90 text-slate-800 dark:bg-obsidian-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700">ISO 45001:2018</span>
+        <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300 border border-blue-300 dark:border-blue-500/40 font-mono">CIN: U93000BR2014OPC022665</span>
+        <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/40">GST Registered</span>
+      </div>
+      <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-bold uppercase tracking-tight text-slate-900 dark:text-white leading-[1.08]">
+        Navjawan Commando Security Services <span class="text-amber-600 dark:text-gold-400">Pvt. Ltd. (OPC)</span>
+      </h1>
+      <p class="font-display text-lg sm:text-2xl uppercase tracking-wide font-bold text-crimson-600 dark:text-crimson-500 mt-4">
+        The Total Protection Solution — Complete Security Network & Manpower
+      </p>
+      <p class="text-slate-600 dark:text-slate-300 text-base sm:text-lg leading-relaxed max-w-3xl mx-auto mt-5">
+        Incorporated in 2014 and led by decorated Indian Army veterans. Trusted by Navratna PSUs, banking leaders, and infrastructure giants across 9+ regional hubs with 100% statutory compliance.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-4 mt-8">
+        <a href="#estimator" class="px-7 py-3.5 rounded-xl bg-crimson-600 hover:bg-crimson-700 text-white font-bold text-sm sm:text-base shadow-lg transition flex items-center gap-2">
+          <i data-lucide="calculator" class="w-5 h-5"></i> Estimate Deployment Cost
+        </a>
+        <a href="#contact" class="px-7 py-3.5 rounded-xl bg-white dark:bg-obsidian-800 hover:bg-slate-100 dark:hover:bg-obsidian-700 border border-slate-300 dark:border-gold-400/50 text-slate-900 dark:text-gold-400 font-bold text-sm sm:text-base shadow-md transition flex items-center gap-2">
+          <i data-lucide="phone-call" class="w-5 h-5"></i> Request Site Audit
+        </a>
+      </div>
+      <div class="mt-14 grid grid-cols-2 lg:grid-cols-4 gap-4 text-center">
+        <div class="bg-white dark:bg-obsidian-900/80 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 border-t-4 border-t-amber-500 dark:border-t-gold-400 shadow-sm">
+          <div class="font-display text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white"><span class="kpi-counter" data-target="12">0</span>+</div>
+          <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium mt-1">Years of Excellence (Est. 2014)</div>
+        </div>
+        <div class="bg-white dark:bg-obsidian-900/80 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 border-t-4 border-t-emerald-500 shadow-sm">
+          <div class="font-display text-3xl sm:text-4xl font-bold text-emerald-600 dark:text-emerald-400"><span class="kpi-counter" data-target="30">0</span>%</div>
+          <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium mt-1">Average Annual Growth</div>
+        </div>
+        <div class="bg-white dark:bg-obsidian-900/80 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 border-t-4 border-t-blue-500 shadow-sm">
+          <div class="font-display text-3xl sm:text-4xl font-bold text-blue-600 dark:text-blue-400"><span class="kpi-counter" data-target="9">0</span>+</div>
+          <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium mt-1">Active Regional Cities</div>
+        </div>
+        <div class="bg-white dark:bg-obsidian-900/80 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 border-t-4 border-t-crimson-600 shadow-sm">
+          <div class="font-display text-3xl sm:text-4xl font-bold text-crimson-600 dark:text-red-400"><span class="kpi-counter" data-target="100">0</span>%</div>
+          <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium mt-1">PSARA, EPF, ESIC Compliant</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="py-5 bg-slate-900 dark:bg-obsidian-900 border-y border-slate-800 overflow-hidden">
+    <div class="marquee-wrapper">
+      <div class="marquee-track flex items-center gap-6 px-4" id="partner-marquee-track"></div>
+    </div>
+  </section>
+
+  <section id="about" class="py-20 bg-white dark:bg-obsidian-900/40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-10 items-start">
+        <div class="lg:col-span-6 space-y-5">
+          <div class="inline-flex items-center gap-2 text-amber-600 dark:text-gold-400 text-xs font-bold uppercase tracking-widest">
+            <span class="w-8 h-0.5 bg-amber-500 dark:bg-gold-400"></span> Who We Are
+          </div>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase text-slate-900 dark:text-white">Military Discipline Meets Modern Security Management</h2>
+          <p class="text-slate-600 dark:text-slate-300 leading-relaxed"><strong class="text-slate-900 dark:text-white">Navjawan Commando Security Services Pvt. Ltd. (OPC)</strong> was incorporated in 2014 and registered under Section 7(2) of PSARA 2005, complying with all mandatory statutory requirements. We are recognized as one of Eastern India's fastest-growing security & facility management organizations.</p>
+          <p class="text-slate-600 dark:text-slate-300 leading-relaxed">We deploy rigorously vetted male and female security personnel—both ex-servicemen and trained civilians—backed by unannounced executive quality assurance audits at client premises.</p>
+        </div>
+        <div class="lg:col-span-6 grid sm:grid-cols-2 gap-5">
+          <div class="bg-slate-50 dark:bg-obsidian-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 border-l-4 border-l-amber-500 dark:border-l-gold-400 shadow-sm">
+            <div class="w-11 h-11 rounded-xl bg-amber-100 dark:bg-gold-400/15 text-amber-600 dark:text-gold-400 flex items-center justify-center mb-4"><i data-lucide="target" class="w-6 h-6"></i></div>
+            <h3 class="font-display text-2xl font-bold uppercase text-slate-900 dark:text-white mb-2">Our Mission</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">Delivering the highest standard of manned guardian security and holistic facility management at unbeatable value—making client protection our foremost priority.</p>
+          </div>
+          <div class="bg-slate-50 dark:bg-obsidian-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 border-l-4 border-l-crimson-600 shadow-sm">
+            <div class="w-11 h-11 rounded-xl bg-red-100 dark:bg-crimson-600/15 text-crimson-600 dark:text-red-400 flex items-center justify-center mb-4"><i data-lucide="eye" class="w-6 h-6"></i></div>
+            <h3 class="font-display text-2xl font-bold uppercase text-slate-900 dark:text-white mb-2">Our Vision</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">Expanding our security operations around four core competencies: <strong class="text-slate-900 dark:text-white">Security, Market Development, Business Continuity, and Emergency Response Services</strong>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="leadership" class="py-20 bg-slate-50 dark:bg-obsidian-950 border-y border-slate-200 dark:border-slate-800/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-3xl mx-auto mb-12">
+        <span class="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-gold-400">Command & Leadership</span>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase text-slate-900 dark:text-white mt-1">Led by Decorated Indian Army Veterans</h2>
+      </div>
+      <div class="bg-white dark:bg-obsidian-900 rounded-2xl p-6 sm:p-8 mb-8 border border-amber-300 dark:border-gold-400/40 shadow-lg">
+        <div class="grid md:grid-cols-12 gap-6 items-center">
+          <div class="md:col-span-3 flex justify-center">
+            <div class="w-36 h-36 rounded-2xl bg-gradient-to-br from-slate-900 to-obsidian-950 border-2 border-gold-400 overflow-hidden shadow-xl">
+              <img src="data:image/webp;base64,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" alt="Mr. R.K. Singh (ESM) - Founder &amp; CMD" class="w-full h-full object-cover object-top" />
+            </div>
+          </div>
+          <div class="md:col-span-9 space-y-3">
+            <div class="flex flex-wrap items-center gap-3">
+              <h3 class="font-display text-2xl sm:text-3xl font-bold uppercase text-slate-900 dark:text-white">Mr. R.K. Singh (ESM)</h3>
+              <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400">Founder & CMD</span>
+            </div>
+            <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              Over <strong class="text-slate-900 dark:text-white">20 years of distinguished service in the Indian Army</strong>, including the Intelligence Wing, Fire Officer safety training, and Para-Medical certification. Former President (Adhyaksh) of Purv Sainik Kalyan Sangh (Bihar) covering Rohtas & Kaimur. Founded Navjawan Commando Security Services Pvt. Ltd. (OPC) with a dedicated team of defense veterans and security specialists.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="bg-white dark:bg-obsidian-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-gold-400/60 transition shadow-sm">
+          <div class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-4"><i data-lucide="briefcase" class="w-5 h-5"></i></div>
+          <h4 class="font-display text-xl font-bold uppercase text-slate-900 dark:text-white">Er. Shailendra Kumar Singh</h4>
+          <p class="text-xs font-bold text-amber-600 dark:text-gold-400 uppercase mt-1">Chief of Client Coordination</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400 mt-2.5 leading-relaxed">10+ years of experience driving client partnerships, SLA excellence, and organizational growth.</p>
+        </div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-gold-400/60 transition shadow-sm">
+          <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-4"><i data-lucide="users" class="w-5 h-5"></i></div>
+          <h4 class="font-display text-xl font-bold uppercase text-slate-900 dark:text-white">Rahul Kumar</h4>
+          <p class="text-xs font-bold text-amber-600 dark:text-gold-400 uppercase mt-1">Chief of HR & Admin</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400 mt-2.5 leading-relaxed">10+ years in HR & statutory compliance, supported by <strong class="text-slate-800 dark:text-slate-200">Mr. Jay Prakash</strong> (Skill Development).</p>
+        </div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-gold-400/60 transition shadow-sm">
+          <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-gold-400/15 text-amber-600 dark:text-gold-400 flex items-center justify-center mb-4"><i data-lucide="shield-alert" class="w-5 h-5"></i></div>
+          <h4 class="font-display text-xl font-bold uppercase text-slate-900 dark:text-white">Hony. Capt. Jairam Singh</h4>
+          <p class="text-xs font-bold text-amber-600 dark:text-gold-400 uppercase mt-1">Chief Trainer</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400 mt-2.5 leading-relaxed">Leads tactical guard training with <strong class="text-slate-800 dark:text-slate-200">Warrant Officer Awadhesh Singh</strong> & <strong class="text-slate-800 dark:text-slate-200">PT Officer Ashok Singh</strong>.</p>
+        </div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-gold-400/60 transition shadow-sm">
+          <div class="w-10 h-10 rounded-xl bg-red-100 dark:bg-crimson-600/15 text-crimson-600 dark:text-red-400 flex items-center justify-center mb-4"><i data-lucide="radio" class="w-5 h-5"></i></div>
+          <h4 class="font-display text-xl font-bold uppercase text-slate-900 dark:text-white">Hony. Capt. Ramanuj Verma</h4>
+          <p class="text-xs font-bold text-amber-600 dark:text-gold-400 uppercase mt-1">PR & Field Operations</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400 mt-2.5 leading-relaxed">Indian Army veteran steering Public Relations alongside <strong class="text-slate-800 dark:text-slate-200">Hony. Capt. D.P. Yadav</strong> & <strong class="text-slate-800 dark:text-slate-200">Sub. Maj. R.S. Singh</strong>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="analytics" class="py-20 bg-white dark:bg-obsidian-900/40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-3xl mx-auto mb-12">
+        <span class="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-gold-400">Live Data Visualizations</span>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase text-slate-900 dark:text-white mt-1">Industry Footprint & Growth Trajectory</h2>
+      </div>
+      <div class="grid lg:grid-cols-3 gap-6">
+        <div class="bg-slate-50 dark:bg-obsidian-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <h3 class="font-display text-lg font-bold uppercase text-slate-900 dark:text-white">Industry Presence</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Power 40% • Infra 20% • Banking 20% • Other 20%</p>
+          <div class="h-60 relative"><canvas id="industryDoughnutChart"></canvas></div>
+        </div>
+        <div class="bg-slate-50 dark:bg-obsidian-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <h3 class="font-display text-lg font-bold uppercase text-slate-900 dark:text-white">Client Sector Mix</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Private 47% • Govt. 30% • Semi-Govt. 23%</p>
+          <div class="h-60 relative"><canvas id="sectorBarChart"></canvas></div>
+        </div>
+        <div class="bg-slate-50 dark:bg-obsidian-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <h3 class="font-display text-lg font-bold uppercase text-slate-900 dark:text-white">30% YoY Growth Index</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Sustained manpower & site expansion trajectory</p>
+          <div class="h-60 relative"><canvas id="growthAreaChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="clients" class="py-20 bg-slate-50 dark:bg-obsidian-950 border-y border-slate-200 dark:border-slate-800/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-3xl mx-auto mb-12">
+        <span class="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-gold-400">Trusted By Leaders</span>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase text-slate-900 dark:text-white mt-1">Our Esteemed Partners & Clients</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-2">Hover over any partner badge to reveal full brand colors and sector details.</p>
+      </div>
+      <div id="partner-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5"></div>
+    </div>
+  </section>
+
+  <section id="network" class="py-20 bg-white dark:bg-obsidian-900/40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-8 items-start">
+        <div class="lg:col-span-7 bg-slate-50 dark:bg-obsidian-900 rounded-2xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <span class="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-gold-400">Regional Network</span>
+          <h2 class="font-display text-3xl font-bold uppercase text-slate-900 dark:text-white mt-1 mb-4">Interactive 9-City Operational Hubs</h2>
+          <div id="city-buttons" class="flex flex-wrap gap-2 mb-6"></div>
+          <div id="city-detail-panel" class="p-5 rounded-2xl bg-white dark:bg-obsidian-950 border border-amber-300 dark:border-gold-400/40 space-y-3 transition"></div>
+        </div>
+        <div class="lg:col-span-5 bg-slate-50 dark:bg-obsidian-900 rounded-2xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <span class="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-gold-400">Command Hierarchy</span>
+          <h3 class="font-display text-2xl font-bold uppercase text-slate-900 dark:text-white mt-1 mb-5">10-Site Operating Model</h3>
+          <div class="flex flex-col items-center space-y-2.5 text-center">
+            <div class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 text-obsidian-950 font-display font-bold uppercase text-base shadow">CEO of N.C.S.S. ↔ Principal Employer</div>
+            <div class="w-0.5 h-4 bg-amber-500"></div>
+            <div class="w-full py-2.5 px-4 rounded-xl bg-blue-600/15 border border-blue-500/40 text-blue-700 dark:text-blue-300 font-display font-bold uppercase text-sm">Site Incharge (Field Organizer)</div>
+            <div class="w-0.5 h-4 bg-slate-400 dark:bg-slate-600"></div>
+            <div class="grid grid-cols-2 gap-3 w-full">
+              <div class="py-2.5 px-3 rounded-xl bg-white dark:bg-obsidian-800 border border-slate-200 dark:border-slate-700">
+                <div class="font-display font-bold text-sm uppercase text-slate-900 dark:text-white">Field Supervisor</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Roster & Audits</div>
+              </div>
+              <div class="py-2.5 px-3 rounded-xl bg-white dark:bg-obsidian-800 border border-slate-200 dark:border-slate-700">
+                <div class="font-display font-bold text-sm uppercase text-slate-900 dark:text-white">Field Officer</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Night Checks & QRT</div>
+              </div>
+            </div>
+            <div class="w-0.5 h-4 bg-slate-400 dark:bg-slate-600"></div>
+            <div class="w-full py-2.5 px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-display font-bold uppercase text-sm">Site Supervisors & Security Guards (8 / 12 Hr Shifts)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="gallery" class="py-20 bg-slate-50 dark:bg-obsidian-950 border-y border-slate-200 dark:border-slate-800/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-gold-400">Visual Showcase</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase text-slate-900 dark:text-white mt-1">Operations & Training Gallery</h2>
+        </div>
+        <div class="flex flex-wrap gap-2" id="gallery-filters">
+          <button onclick="filterGallery('All', this)" class="gal-btn px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-obsidian-950 transition">All</button>
+          <button onclick="filterGallery('Training Centre', this)" class="gal-btn px-4 py-2 rounded-xl text-xs font-bold bg-white dark:bg-obsidian-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">Training Centre</button>
+          <button onclick="filterGallery('Field Operations', this)" class="gal-btn px-4 py-2 rounded-xl text-xs font-bold bg-white dark:bg-obsidian-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">Field Operations</button>
+          <button onclick="filterGallery('VIP & Screening', this)" class="gal-btn px-4 py-2 rounded-xl text-xs font-bold bg-white dark:bg-obsidian-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">VIP & Screening</button>
+          <button onclick="filterGallery('Events', this)" class="gal-btn px-4 py-2 rounded-xl text-xs font-bold bg-white dark:bg-obsidian-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">Events</button>
+        </div>
+      </div>
+      <div id="gallery-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    </div>
+  </section>
+
+  <section id="estimator" class="py-20 bg-white dark:bg-obsidian-900/40">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="bg-slate-50 dark:bg-obsidian-900 rounded-3xl p-6 sm:p-10 border border-slate-200 dark:border-gold-400/30 shadow-xl">
+        <div class="text-center mb-8">
+          <span class="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-gold-400">Instant Planning Tool</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase text-slate-900 dark:text-white mt-1">Security Deployment Estimator</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Configure your site manpower needs for an indicative monthly budget & supervision plan.</p>
+        </div>
+        <div class="grid md:grid-cols-12 gap-8 items-center">
+          <div class="md:col-span-7 space-y-5">
+            <div>
+              <div class="flex justify-between text-sm font-bold mb-2">
+                <span class="text-slate-700 dark:text-slate-300">Number of Security Personnel</span>
+                <span id="est-guard-count" class="text-amber-600 dark:text-gold-400 font-display text-xl">15 Guards</span>
+              </div>
+              <input id="est-slider" type="range" min="2" max="100" value="15" oninput="calculateEstimate()" class="w-full accent-amber-500 cursor-pointer h-2 bg-slate-200 dark:bg-obsidian-800 rounded-lg" />
+              <div class="flex justify-between text-[11px] text-slate-400 mt-1"><span>2 Guards</span><span>50 Guards</span><span>100 Guards</span></div>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1.5">Personnel Category</label>
+                <select id="est-category" onchange="calculateEstimate()" class="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none">
+                  <option value="civilian">Trained Civilian Guard</option>
+                  <option value="exarmy">Ex-Army / ESM Guard</option>
+                  <option value="armed">Armed / VIP Gunman</option>
+                  <option value="supervisor">Site Supervisor</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1.5">Shift Duration</label>
+                <select id="est-shift" onchange="calculateEstimate()" class="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none">
+                  <option value="8">8-Hour Shift</option>
+                  <option value="12">12-Hour Shift</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="md:col-span-5 bg-obsidian-950 text-white rounded-2xl p-6 border border-gold-400/40 space-y-4">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Indicative Monthly Estimate</div>
+              <div id="est-total" class="font-display text-4xl font-bold text-gold-400 mt-1">₹2,40,000</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">*Excl. 18% GST • Statutory EPF/ESIC included</div>
+            </div>
+            <div class="pt-3 border-t border-slate-800 flex items-center justify-between text-sm">
+              <span class="text-slate-300">Recommended Field Supervisors:</span>
+              <span id="est-supervisors" class="font-display text-xl font-bold text-emerald-400">2</span>
+            </div>
+            <a href="#contact" class="block w-full text-center py-2.5 rounded-xl bg-gold-400 hover:bg-amber-400 text-obsidian-950 font-bold text-xs uppercase tracking-wider transition">Lock Official Quotation</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="licenses" class="py-16 bg-slate-50 dark:bg-obsidian-950 border-t border-slate-200 dark:border-slate-800/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-3xl mx-auto mb-10">
+        <span class="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-gold-400">100% Statutory Assurance</span>
+        <h2 class="font-display text-3xl font-bold uppercase text-slate-900 dark:text-white mt-1">Licenses & Certifications</h2>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-obsidian-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 flex items-center gap-3"><i data-lucide="badge-check" class="w-6 h-6 text-emerald-500 shrink-0"></i><div><div class="font-bold text-sm">PSARA 2005</div><div class="text-[11px] text-slate-500">Sec 10/7(2) Licensed</div></div></div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 flex items-center gap-3"><i data-lucide="badge-check" class="w-6 h-6 text-emerald-500 shrink-0"></i><div><div class="font-bold text-sm">ISO 45001:2018</div><div class="text-[11px] text-slate-500">OH&S Certified</div></div></div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 flex items-center gap-3"><i data-lucide="badge-check" class="w-6 h-6 text-emerald-500 shrink-0"></i><div><div class="font-bold text-sm">MCA Incorporation</div><div class="text-[11px] text-slate-500 font-mono break-all">CIN: U93000BR2014OPC022665</div></div></div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 flex items-center gap-3"><i data-lucide="badge-check" class="w-6 h-6 text-emerald-500 shrink-0"></i><div><div class="font-bold text-sm">GST Registered</div><div class="text-[11px] text-slate-500">Tax Compliant</div></div></div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 flex items-center gap-3"><i data-lucide="badge-check" class="w-6 h-6 text-amber-500 shrink-0"></i><div><div class="font-bold text-sm">ESIC Registered</div><div class="text-[11px] text-slate-500">Staff Welfare</div></div></div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 flex items-center gap-3"><i data-lucide="badge-check" class="w-6 h-6 text-amber-500 shrink-0"></i><div><div class="font-bold text-sm">EPF Compliant</div><div class="text-[11px] text-slate-500">Provident Fund</div></div></div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 flex items-center gap-3"><i data-lucide="badge-check" class="w-6 h-6 text-amber-500 shrink-0"></i><div><div class="font-bold text-sm">MSME Certified</div><div class="text-[11px] text-slate-500">Govt. Approved</div></div></div>
+        <div class="bg-white dark:bg-obsidian-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 flex items-center gap-3"><i data-lucide="shield-check" class="w-6 h-6 text-amber-500 shrink-0"></i><div><div class="font-bold text-sm">Police Verified</div><div class="text-[11px] text-slate-500">100% Vetted Personnel</div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="contact" class="py-20 bg-white dark:bg-obsidian-900/60 border-t border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-10">
+        <div class="lg:col-span-5 space-y-5">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-gold-400">24/7 Command Desk</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase text-slate-900 dark:text-white mt-1">Contact N.C.S.S.</h2>
+          </div>
+          <div class="space-y-3 text-sm">
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 flex items-start gap-3">
+              <i data-lucide="building" class="w-5 h-5 text-amber-600 dark:text-gold-400 shrink-0 mt-0.5"></i>
+              <div><div class="text-xs font-bold uppercase text-slate-500">Head Office</div><div class="text-slate-800 dark:text-slate-200 mt-0.5">Kalika Market, Rattubigha, Dalmianagar, Dehri, Rohtas, Bihar 821305</div></div>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 flex items-start gap-3">
+              <i data-lucide="dumbbell" class="w-5 h-5 text-crimson-600 dark:text-red-400 shrink-0 mt-0.5"></i>
+              <div><div class="text-xs font-bold uppercase text-slate-500">Training Centre</div><div class="text-slate-800 dark:text-slate-200 mt-0.5">Plot No. 83/991 Katar, Dalmianagar, Dehri, Rohtas, Bihar</div></div>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 flex items-start gap-3">
+              <i data-lucide="phone" class="w-5 h-5 text-amber-600 dark:text-gold-400 shrink-0 mt-0.5"></i>
+              <div>
+                <div class="text-xs font-bold uppercase text-slate-500">Phone & Email</div>
+                <div class="font-mono text-slate-800 dark:text-slate-200 mt-0.5">+91 9097806695 &nbsp;|&nbsp; +91 9162376522</div>
+                <div class="text-slate-600 dark:text-slate-300 mt-0.5">ncss.rkgroupdlm@gmail.com</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="lg:col-span-7 bg-slate-50 dark:bg-obsidian-950 rounded-2xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <h3 class="font-display text-2xl font-bold uppercase text-slate-900 dark:text-white mb-4">Send an Inquiry</h3>
+          <form onsubmit="submitInquiry(event)" class="space-y-4">
+            <div class="grid sm:grid-cols-2 gap-4">
+              <input type="text" required placeholder="Your Name / Organization *" class="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-slate-700 text-sm focus:border-amber-500 focus:outline-none" />
+              <input type="tel" required placeholder="Phone Number *" class="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-slate-700 text-sm focus:border-amber-500 focus:outline-none" />
+            </div>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <input type="email" placeholder="Email Address" class="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-slate-700 text-sm focus:border-amber-500 focus:outline-none" />
+              <input type="text" placeholder="City / Site Location" class="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-slate-700 text-sm focus:border-amber-500 focus:outline-none" />
+            </div>
+            <textarea rows="3" required placeholder="Describe your security or manpower requirements..." class="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-slate-700 text-sm focus:border-amber-500 focus:outline-none"></textarea>
+            <button type="submit" class="px-8 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 hover:from-gold-400 hover:to-amber-400 text-obsidian-950 font-bold text-sm shadow-md transition">Submit Inquiry</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="bg-slate-900 dark:bg-obsidian-950 text-slate-400 border-t border-slate-800 py-8 text-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-full bg-white p-0.5 border border-gold-400 overflow-hidden shrink-0">
+          <img class="ncss-logo-img w-full h-full object-contain" alt="N.C.S.S. Official Logo" />
+        </div>
+        <span>&copy; 2026 Navjawan Commando Security Services Pvt. Ltd. (OPC). All Rights Reserved.</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <span class="font-mono text-slate-500">CIN: U93000BR2014OPC022665</span>
+        <button onclick="openLockedPortalModal()" class="text-gold-400 hover:underline font-bold flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5"></i> Portal Login</button>
+      </div>
+    </div>
+  </footer>
+
+  <div id="locked-portal-modal" class="hidden fixed inset-0 z-[100] bg-obsidian-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="locked-portal-card" class="bg-white dark:bg-obsidian-900 rounded-2xl max-w-md w-full p-6 sm:p-8 border border-slate-200 dark:border-gold-400/40 shadow-2xl relative">
+      <button onclick="closeLockedPortalModal()" class="absolute top-4 right-4 p-2 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      <div class="text-center mb-5">
+        <div class="w-16 h-16 rounded-full bg-white p-1 border-2 border-amber-400 dark:border-gold-400 shadow-lg mx-auto mb-3 overflow-hidden">
+          <img class="ncss-logo-img w-full h-full object-contain" alt="N.C.S.S. Official Logo" />
+        </div>
+        <h3 class="font-display text-2xl font-bold uppercase text-slate-900 dark:text-white">Operations Portal Locked</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Authorized Personnel Only (Admin • Supervisor • Accountant)</p>
+      </div>
+      <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-gold-400/10 border border-amber-300 dark:border-gold-400/30 text-xs text-amber-900 dark:text-amber-200 leading-relaxed mb-5">
+        <strong>Security Notice:</strong> Site Attendance, 3-day edit lock rules, GST/Non-GST Invoicing, and All-Site Analytics are strictly restricted to authorized personnel and will be activated in <strong>Phase 2 backend integration</strong>.
+      </div>
+      <form onsubmit="handleLockedLoginAttempt(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Select Role</label>
+          <select class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none">
+            <option>Admin</option><option>Supervisor</option><option>Accountant</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">User ID</label>
+          <input type="text" required placeholder="e.g., ncss_admin" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Password</label>
+          <input type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none" />
+        </div>
+        <div id="access-denied-box" class="hidden p-3 rounded-xl bg-red-100 dark:bg-crimson-600/20 border border-red-300 dark:border-crimson-600/50 text-xs font-bold text-red-700 dark:text-red-300 text-center">
+          Access Denied — Portal authentication is locked pending Phase 2 backend server activation.
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-crimson-600 hover:bg-crimson-700 text-white font-bold text-sm shadow-lg transition flex items-center justify-center gap-2"><i data-lucide="lock" class="w-4 h-4"></i> Authenticate</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="lightbox-modal" onclick="closeLightbox()" class="hidden fixed inset-0 z-[110] bg-obsidian-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="max-w-4xl w-full bg-obsidian-900 rounded-2xl overflow-hidden border border-gold-400/40 shadow-2xl relative">
+      <button onclick="closeLightbox()" class="absolute top-3 right-3 z-10 p-2 rounded-full bg-obsidian-950/80 text-white hover:text-gold-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+      <img id="lightbox-img" src="" alt="Gallery Zoom" class="w-full max-h-[72vh] object-cover" />
+      <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <span id="lightbox-cat" class="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded bg-gold-400/20 text-gold-400"></span>
+          <h4 id="lightbox-title" class="font-display text-xl font-bold text-white mt-1"></h4>
+        </div>
+        <p id="lightbox-desc" class="text-xs text-slate-400 max-w-md"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const NCSS_LOGO = 'data:image/webp;base64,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';
+
+    const partners = [
+      { name: 'Vodafone', sector: 'Telecom', logo: 'data:image/webp;base64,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' },
+      { name: 'PowerGrid', sector: 'Navratna PSU', logo: 'data:image/webp;base64,UklGRsICAABXRUJQVlA4ILYCAADQCwCdASokAC4APsFQoUwnpKMiMdM6APAYCWIAyMgHbMdt3ugJ9agMOQLu5T5kz+7v1AlUAxvx8LAqxOSxRefBUDyRmimDV1AklTDc+muzqQTuIWoqi7uLCyE1vMvXRSdwVDP0Wk/AAP76GcLAtRO20du1CDVXgbWPpMIXUzEyGzUp6VXhv1TaN1pRs0zh4PZTigSpWeHhkLfMbl1XZ9iO+P8sKppFARd6RI5D9+5/lbmPydWpdRZDCnyZ9iZtGhzRZ//F1QAa04+VK7LL3/EBMWFg8Ra3xo2mUgMaD7hG6RnFStFWU5UOPTZY9naUPIk+1AEYl1HronlbNrjqeY6cQsjtfFy5oZXUZcMrWaqHX3gsOljiV2xmzoQMRmvFcXYPPAnaE4WutoWstkVXgCp2Db/jzOTqKfXr8j/A5Qct1Dspy3NVD9ZUB7un0pBzskh+FYr5Errc01ra3+8we54YCWN0hM0rFbaDVBeR9+lewbkYf4HpVworl7gn8If5i4i4w6tp8w0piD8UGBHd/+dKdpDD0zDC/tHcbH5duNM0H7Ue7NU8kqRSuJ1s8RYpKBDg620RYoxSjeTT0pvdAcrZ1X/BDvHmqyBMvSQG8c4BmcC+1Fzig12p6HA14MVifDOUoBuUgN+Nv7NOHRsTt3Gw2++Olv8AupOu1SElM5tyqWdT5Anclq99CACc1hQP7dc2LwD68MZfpkUtwpcYTBZg/fKJIy9ufits465xu1fSs3RsmTCBMw7LwyHwCcD+OqWeVXnuIsQOwbF9/KNnryq/eBJLhdiuHKCikDFpv3Nen3IH280dwh1VE3PALvIt2PEu68GMUA6cM7HBeqyEXsOMvsa7CJRbsjrOGr+C8ijjLsJjuGtJGmgYBPx/4B6W+S2+/unKv8dHxv987o6vuu1Pj6K7AAAA' },
+      { name: 'Maruti Suzuki', sector: 'Automotive', logo: 'data:image/webp;base64,UklGRrACAABXRUJQVlA4IKQCAACQDgCdASouAC4APsFapU6npSMiI4wA8BgJYwAT159e6Cz0EexIoN2yxr3JWpSqCTH/7D/vf6X7of9R4uPyz/Q+wL+rPpAebl7IBRViBaa7Zt+3HvUvM+HSKaDq0YVC0KrKQXpZ95icnu8BU+3LrY0iAjje22NP/++qCc5GAAD++zE2T9k2l2LDKwGLhMkO0i6VfMPxLO/K8pMe2p1JeWFttV5U9oxV69XNoguoYTk6W9gS3PT/MvyoAyATaqpR+/W4RuD5JtiO7l4IVd7oElrZsQ7htviHovi2KltqXGr62VqcSq5cQb5ky2/xJzwJVIuNU+PRkMlwWnuH1w2GoJH+fe0O9szRHPzgnf7e3v563R+kIMrQVkUXdYLR+tub8tZn2NVuDvuGFze8FxyrtnDiWE3VAtFMo7shLYzixNv0lI3txXX1F2xmC6HUOxJMrmnhcqvbXTIY54cUNNegoTCjUwv0+K1DhgsyRFUFSe63UywjI5Sd/WqckDjHnTu1DKm2lxF5J2MR4PYf7fd/9CO5T+yjwqdPjalEKDBqW7vuSGAqG1EGkOSvoWcWEd75RiqWc8m1vSfcDGj0SSUpbL5mdtuXp6/fefuk7FWYGvF+Pth3PTu7A6EhLVDdHvi/HMvnageymooKYL7AWVLznkfRoTBwfA/UAh9hmsZ9R+ZsnRP5flLcj+kbdLnrSs5nm7UjXtp+6K8bknfIuULTsqs8cJO652qH51uvaFJVYnbF2IEpKglNhl7a5ZX2lNp6VXAQ8T9kaW5yFvkkcwsXmI7G9C26PmY73/bpzIJ8YC80SB2T7U7ZkwocZDW3swF2IA8WDrSrYndBh1+AcWwr4baugFFaZFfyk/+rVKETUKfFDmX/y2thYT46FJ165/Sf+TwTiYAA' },
+      { name: 'ICAR', sector: 'Govt. Research', logo: 'data:image/webp;base64,UklGRqIGAABXRUJQVlA4WAoAAAAQAAAAIQAALQAAQUxQSHwEAAABoLBt2zE3HtP9PO83E9uczsQ2i6C227Ccie2ksde2bdu2bXtrt9GzTBIRE9DJWrmtvt3atpoxXYY5Eh1pKDLRBecmozwTgwkY8QRNq9xDnetsVaHiOxe1IrEKG81ojAIDxMwEwKoSQSOI34KaXJsLHXVdesMgtiwnHeO/Nfasxloz8iK0UXvUrEFpGs6yztgOwMmUnJkQYAcYdlFTOlVyWi0QMYLEStRkOpZ4F3QOtFZYKjsGOxZnL8SodUgxmtLAOMdP61RZJQ7d9cUmhX/rY3f3LjV1Y1OMblQPhQIzSuJxTmO7DQBWSjGA3MLL8lGl5ldBEbzOo2TLqltd10QrBogBKJWvCs4uWIe2BDAUehJw1tqC+RnZpCMADGYutuvwashQozoCGIuqki73MJYHrAdAfvPAgO0mv1bktTQWQQEg6/Ob5u/mPcbN0VcH4MbjQVhxlVdOap7rDqcrAogAMPoXogsVKVn58mXSXrkm+vT+pNS8qHmZdNUSMMAIvrYNpSHz1uRn3iGX/Dj2zE3SFDqv3HmH9dKSPnciaKjP6HaP2eFkKfrEfEZ6j7RVDeQ/lFXiakavy+bNUCDrM7GlkDr0Zdkiex9NbFp594/yxaLlyTmOgwjuBhOCu+FzLszBa3LfGpuQC/CbyMQla+Pz7Vfmk9WwDRi5FqAnOGJrxBqLiBzPO3paJD0/ZDt6DUC7EQqbtgA51dTmcJ5p8JM/7rlOZG+RjTkly70fGmoToLBlE9j6HDIbztp7zdmb0PzQJa3V7+atcVu3AXrUpEBhdSH0qMkI25wqIserkPXauEwm70CvNxQaI8FIaoAOUZ1otv5w6oR8atwv42MPJSzx7oIi6nMHwWMYRDTquH1O8mmRsYbj4+OyfrXHltVQcB5iAqPXSDrkrTbcEbr+8U+fP1tERmBBnxsUZVdDQWHdbmjwHsbbU+8+sBsX/vBQ/fzh1f5tYIXueDBA9hfYs0J3gFlEpJqzbv5axC9vKTSEjIAJYKyrhR65FoeDkyemPvH8WmTyA63PGRpG48AAwBieC836TGwVkYM1pydOSrOhFXoUV4LxbyKXyyJA1ddEmF/+9YcLT4h8hp1ZjMVnKkX/AYbfpZkIFXn1inzdFfLbnZHLbtVh49k2RPhfhtvZJeoxETnREFx41aNfSoNdZ6cGwjQZ2NV38eT4uJx0vVpEjtSduRIgTJsIPmnfy9jE3l2TU6cnXktwAmOmpIDNIiIXHpgYk2KAMYuksPLhDy+9RESuZI0wi0SkAbYof/LOAijFPAv/69GJWSeTc3jsnOBInyRDaKopMTUlXpsJU1nL8NVDNzxSvnKkZjj6todGOllNhwDGlY+eM3Dj5Rf1ZJw/cuN1V559eR1mQli+saqr8cl+t7qObdWGS6/o2Aaezv/q4JtusAKIbAKzAMIMCQkrrJ2Wz7cj51TAtCA5EjNWqP/a+GxB61o0HYilRfsrPs8Ez2jlfYm/AkbTNXfcDsMHtz5nyzSj1q88z73orNzrmzKOJOT+turRavB/AVZQOCAAAgAA0AoAnQEqIgAuAD7BVKBLp6SjIa44CzDwGAlsAKwzaIw21XELt2xgNsBz0XoY3gD0APLd9kn/GMEFarLL0ojM3oAdJkHAdTj8PRaNNe0qkHok0qXoinqpV9f4wxgboAAA8XLF7ZB8GxAHeZRZ2siFDGlCSMiLnXZY4weH8Q7TaYypjsMKI/1WUBsdgH/49LNu+Kp9mqQxn4845YV2Lp4rmrz5SZmHOH9IPaQun+DqMRjswZVGze8+1unFxnxrYxEnsdfKCEpGbsYsp9WTa6W2bIKA2ken3Li9xnslk5fX6fm2DN/HO/JpfU5zWYFsIYoHBUex2F55Aqq2gDvDKJSUwKNzM5j7yytFiVdaQz0IldRJNj3hZnEaNO4Ev7rK6gbW9H5hyKKyQ5wRDmM4SyMTd/CkPsm//jswkUBaWJ0vT9zWyUxRr4+lCeuS/AVIAXSNxa44kz6AoTolByx/qEZnGY/lEYRxFv7E4xO4JYNcG8s5jD1HsLouE+t6d65JWrcIbB+C3Pu/H4Qtv90OYfx4xXim/s6TLtIfByDQaEzQIWyBJA3Z6ezywJjKb/vVE28rmERAReaeiefzRir+uo0p0MH+PM9gzcve11GS/kihrlyan9PB/4TKJrPhkc0xlqIQCUi9js/il5/fYEBKI5cd/2gpGhl14aDg3/pBwJdhDAA=' },
+      { name: 'Renault', sector: 'Automotive', logo: 'data:image/webp;base64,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' },
+      { name: 'BSNL', sector: 'Public Telecom', logo: 'data:image/webp;base64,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' },
+      { name: 'HDFC Bank', sector: 'Banking', logo: 'data:image/webp;base64,UklGRt4CAABXRUJQVlA4WAoAAAAQAAAAXwAAEAAAQUxQSDkAAAABUBrJVtPzd7+hBMgkqSvTwHOYiBAQFPpgBEV1YBY5P3A97LGBzV3S2w/Yee3/hv89/G9TFAOmkQEAVlA4IH4CAADwCwCdASpgABEAPsFUoUqnpSMhrVzLaPAYCWgAwB+zQwGOtADQeG3s5UA+5/EVwMsvS++zegS0OqgohbtBEnI68ovMo3noc+PBeDDjKHxy9JzJFlSjgnTfX9Sk3vGndIJgWxnOz63zoAD+zxSqLTjl45tOvbAeqo3MEBI+hg1yGaICEI/X0J4FG3Tm+9izqTCoP8+/x/SYIo/MHwWrnIzE4RYUSL9VyeFKd+whFCEv4fUrWseJrAKC2el+5yPvVbIo2Un08KlG//ExCkPkW+f6lWDiH3RoedtZZxT9Vd5Pa59/DX1ehxR2+D1TRZMVb/0NtkzduDPLh3Xff3vYHslORohKUBYLerA9TbkYIOZeHQvtU4mD5n6LhXnMv9O91PyXhglTw9ItSoJew7pR+Tt12v9eOlbvIGj6HN3WEfQxlQgiY8F47W9bmfX7uo+biNd19FpXGPdzRh2tlxuBDPg4DbYA0Zb44qKk09RYYwMM8vTqC+7QGvfxvxrVQVpAXkEa2N7TkZ1s6MH+03695RHOtD+ZJCR378Y2pd1BB4Je2Kwa4X6sWv/N9hgcMSJ8i8hG3YI+2bFio4/9w6caqBoRy4ZG6g7R6P2MHAlMAlpwEONsz6tSJn3vJd5YxMXNnZI7n8XDYaM7y5ygak9tIWtfuQ6flPvJCZAhpN9txlyrfGgRZYQHWKxfMTXCqz+60GW28SErhePNq1Dr3cf/yzStY0PEAC/stXAr3+D//5tGE5u2/d+QxPayk0f+JW/r9XaxBTtAVTRzo/uE1YyKwsO0G7wcz1DwJ3TCP7RQElwNfzuFMJ1cnXkqNer8c3FB4ZmljvvWPhENr3G7AAAAAA==' },
+      { name: 'ICICI Bank', sector: 'Banking', logo: 'data:image/webp;base64,UklGRsYFAABXRUJQVlA4WAoAAAAQAAAAXwAAEwAAQUxQSKgDAAABoC3Jtmnban2MuXls27Zt27Zt27Zt27Zt2/bWmmu0h4VzsT4gIiYA7jWQqNncTRPzQsEXi0aiKW9JMqQjlA8SQfOPpLFtB5kb2ueIYCLpMCTp4DRYvkYUltE2dGubvRBfY2EGHfRo86DPUWhDB71ZBeVbFNL/dBovHOwNSyklLqKUEgCilHIjSomLUkpcRLn9h5TysIs2vTR2dmi41RquGh5Fw1Up/IPyj3guYWx6aZuTSiFltuzxoIHoqTOkDgIQKXu2TJYCkDhd+oSAIEX27AkgggTZMmTMmD6NgvwTqbIEuNlA71gbKvgxWVNQYu1zw+/3+1hoT57zQ8yBl34y/M2uTIh0m6wPS7CPriHHE4pSWisAWkFpLYJoX55HEa0l6VcaL2yetCzkt/k1ISaS9qm7JJthCzkF2e6QT47/Ju9a2SL4PSk04v341apBozG/2UQ0/lKjOFdBA2hEQ8/GDskFf/SkOY5B5KVMEvlCSNgY/ZIsG+MFHX2C0Czs98/IbWhOi1iowK0Agr6bHNClenQtDPiXzIVS7WtGEgw2rYFCtdKNN7YXEewGrbCTHBAvzPkrAxSS58gdM7eT34Im0KwAEJQ9exZsJMfBsjDObKzftOPp1z1Q6Mmv/U84GHl4d+crmyej4DiTRd/ElUlX0AsH50MrxHpD5uxKboUlcO1H7g9+Z+wCylIAEPU5WRFa9Fm6nQppMCcV0vIKWjq/No+a8xMzxgi9nP9BRAtgjvHgtLlclGiUNHwfvM1wgA6Ef+ZMWa1dZI9Mhu/iWn5IliVbnPzk5zjQSP7nQ/ZU6So9ZjtUmXH08mWzFEvZGgh89SOwAp+G/MkMLc3pxjjI8RCBheHkbpywuQDA/FCzKdJ7Mlc+On+nB7K8C2X2ruR+iEYtrgWAY+w9mid7NjzF+ngemkhLbu7DVA56FNYZFmI+pO20Dfm+HpQACoecpi/G0IQu7Luf/JiiIJ1vI8X9TN4cOP49ORN7nM5BsCzMsIenSp9pFH9U4V0gxbOQBGnsM8pCJ2dvXLGjVGB4QSjkukuSH2cmghZAIVkomR+RV0WQ5PdNGTCN3AGUf0LXu92Q6DdZBBrBj2hI8nnFBL+4Yc013kNPjoa/HGbWxLysMZvv0oggav2RY5onAzQACJL27dUxCECe9r271k4HSI0+/QpCI2aNnr1aF48CJO7Vq0swBFF69us/YEDvmnGAoou3dEw7uJZUHJYeYrXvpZIPLweJ2m1kEQBWUDgg+AEAADAJAJ0BKmAAFAA+wVijTiekoqIoFVuI8BgJbGvbV6+41dMGs4jtqNwpvQG8VL8Fa97ogtLMPmvB0p1SsfFgKJz209eHC/ZYhP9KzpuoXPpSkQAA/uNCIy67p3+A3ij9+yHxxGlKcEjUz20GQBa1/8yUEv2Y83Ahob3o1HbFUz1yiny2jluCei+OXcCmccIuirwmOEwT8ty8B8ViIxSav4X9djkG/r/mgwr/96lptKgBSZ/wsWvb/uWzhNT8L+3oCQiecGcGH4ovFk9FkFJR3haZPR2GTXAreGBMD/pgJO9y2C+BfBNQytFzb+U6P1CNg2rAtYHVl+IfYkV3p23G81Ih01aft6uh2bIWtXt1W6pOatkCCnVf1SXeuFwwNkdYHsVLQy94RRsv9CQbENNYbcrnWaEoWQnNrY1wyDpSbqfiC0SkluQNzcc4+lTNSwDl2IRMte1LA6RVUWx7fHwoSAN1fvZ91LXE7U0qVr1pjodIB4rJm1QdeCyWlbzNj4zwnveMC5iNtP6SBtedLHkmT23H9qm8CX7dC37iYiGVHO2Y99x8x74Hi56p+Tl6S2ez0Xx7eOcd/6uf0N/HPyA3vuZFirDQNSCmI7he0jxsoHyPQSvSHQxYXBdL2MnTmQAF4c5op+s1+ygJFFc/4U5xCqhJ4vvAAAAAAA==' },
+      { name: 'Ashoka Buildcon', sector: 'Infrastructure', logo: 'data:image/webp;base64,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' },
+      { name: 'EPL', sector: 'Engineering', logo: 'data:image/webp;base64,UklGRpYCAABXRUJQVlA4IIoCAACwDQCdASpWAC4APsFWo0wnpKMiKrK8qPAYCUAajiKXgcB3bMc//5/987uBsGB2OxjqoIaD/1fMnO7wO6AZWsdj7P/1bTL4X8zjRBoLlalwOtdmjIQQta+NNNaznNyAtGpOSP2xZEhrVScpOstmalHkHOz1EUaAAP74pNv2j9hF3TNR8nFXNX34ZTfsl2J7VhainMSc4B9k+tqVHTJd6bPuyPJMPrr/AQkgmo/03Z/102n+V/zYbOYjL5ZKQH+Wf0DqFUz0n3TdNmiRXOub1K11xFrZ19aL7gDch0eGZ0NRn+D2qZ706R65UF+eg7FNc5eiNAOanFq4Yfby7EZO+DafLs4pY0pfeI1ftTTSutVGAmnzZ8ij9fVbToIi9bfMSf5wbsitINPqF8kiCrnxAgdSnRIPrSZ6CTI0Wv5ssiouToZt2hoHAeb6MKYomDz1QngvGNOCNVuajZ7LkbLe62SEKXw/mzV+aU7AeZ27KplnweSZJMpZf4ItHbVOfhNzEmJ/n+izoe0+/Vqx+JhlJLYxhASsG4doxVs+n+NW9fB/YM9ooXclJpfSG0mNtIdL+Yv67HMWdcYiunBV4J4TMW3yT1C659kgzOXyJO+aeYi6TPgvasef6n7QlRMDqre/kG2qjQGyP3W9hgs2mqqfz+8AqlHd3jdhoHo0Jw5xMZ0fLzxqWYw7f9TbSplEF06BpHuv09PhP9rgSTDJh+hh2Vdw7yweEPoNREMX63NDuxjG/Ad2suhAroT9z5XLKqoBYQOeBRQz2e+LYWyyJ7IWE+Sn7FTaSueamppIJQvh57QaTdG22Ga1SZGlq9FIlR0QikUX5FKc5GWgcNxIj1A/oXLuJURR1hjg+AAAAA==' },
+      { name: 'Dehri Dalmianagar NP', sector: 'Municipal Govt.', logo: 'data:image/webp;base64,UklGRuQEAABXRUJQVlA4INgEAACwFQCdASpgAB4APqk+lUqmIyIht+qowBUJZAC+A+QHV8errzw/oA/8F88V3N9R8C/Hv7ZjmXDfVHGX/h/AH3x5Kt1Prl4rnz//c8YH1T9EH884gbxT2APzB6q/9B43/pf/0e4P+uG/AEcBIC3o7mzSABhaoAYLfacrFS4lVKjf26ATtwMv85sm1Mt5dEvHNAaIygEHAZOB9InrRr49fGC7pmTfuiefznGiSH6RB626RBuukT5bIAD+9By8ULkIJbruE4f96ZMcIP82+wX5S+ojOpeBrViYaFYKXBpGO5LA7ERMB5l1t58yHZX2Nof9S3DML+Y8W4A5PKqnqVQqsAeedEtvHCRLBR2ocLaTiuUlFNllEM70N1/zAjrwx9UrrB0DM1i244163TXmnKTXqjkK+cwoyxA2L5DGec6WujoHfcnhyiHT8h2j+2c3AGXtHM8ALd7ZP6U6Gz0pIQsnfzNwK3CNTkSnw1UqdCNsYQw+E+XObNcGwsck/Q/x3nMtOmmJuUBOypcjMWl/h3h+mi3oetr7P8YGnmrFOKvP/SF+GVDge2LX+h1FDFaJ4JMRN9YqrUNMYzDt+b02lKeyaBtSjpjzCA4IqAFbqW0MhiZSt02SLYi+U7s7CT7F71GOwnt5WFUxS+wE2ttf+hUpqjRl01CogfNzO4KUk1BEr4kVTb+KvJoY3l/h8oN0dr2F/r2gbtle/VeQ9zF0pTPdhUZXhc+Naza8yF+6SBZroCoD/AdfFog28+/ytXo2s1a7WoOM9ugikCKutuxkW8rchI2ONAYaYS8l611UryyuCw13laxLZOmKMR/vvOaHR8PNBtkWqTHEbpq5LJ8836LH7DOw449G3PPPMtc14SKhF7zAGVirbwRQCCQ2p//g12qLvbX/Eaj3PI8MQvPIJ4f0DCjZmF8cwEbvPYlv/94DCYYPfOc/AAbOAX/gcWZcWulrM+1Dj7blP6yFzWcSOZrRrE4Ekk6uey3CzUdhBWafis5chGEnqtWp6LRiZA+BuQhBeqpJll7mGcoju7iF9Y33CSLpmph6HdhYRjUWvEJPaVjvcdxYO74M+5NS4irWdPRbgwXZn7VS+w6vbTzkOMTatvBND5/aTMk9t8+XDy1chypfN9DCQENyS3IyU7y4kIq86rCr+S7grC0zKDOAcWyWNEwqBWL/NRrmCayPKBFCYqEPDX8LIPMx3dV3TraWs0meyR9JDtcDI9zJjRbCJlMN/oaXyVyFf/xvr8+dKTL7uctiQqcwq4lI2s5nYsh3Z7fvDWqBtUE9fmXjWxTEkdp2D3L9xGr2eGGQmhhW7rIHBfJB+4167JfNs7Z0p1yL/zQotirE9xsVWgvyuPDMkfgybS9gtaVeRpFM6uOXwB3eOUbmzlkvIwMW2v9ZP0W8xcglrx+38dx0b9X+5BuJbp+I/ct0QqDGKa5u5ErWlTTwPilcueNkrMfxLWwG9K5WCnI2OC/bBbOxshBwyXAGD+n3031AY8LuVwDJZq2TlPr6Zpf+j5r17C+Sy+sV1pj2/2bXpvOIE7qD00fqW4ArlyviwONtYFuibw5AVmx4Zi73SGUJsjUVP8jWmNpai9y3hOVPyJZEb63wQcSZspJTw9ZFGDnK05Ov/PZosSHygrZ5Ah2HyuH0GNuOAAAA' },
+      { name: 'Aurangabad NP', sector: 'Municipal Govt.', logo: 'data:image/webp;base64,UklGRsICAABXRUJQVlA4ILYCAAAQEACdASpgABwAPrlQnEqnJSKhsrtrMOAXCWwAwfwzeX3k/93WBfa8TBz0nR/+if6mf6Ab+BYAHh/NnexeYH025s+8G7V88nnxZu/qL2B1wKsR52M4UibQHG0wiQ6xOoLvEeTcxPX1uds2J/WyYlAKTVu6+6p2hPPgZmTdz/RzbAOkK9Nlgu+nZAD+5wnfne8ZN98Nlv/1oGmX/jWGbJbHP8uJeNvMvRdMfv/4jlq/w+wbp/o0VW0fnemDjmqQ+yl5nL1vXKskylDY83qZ1jh1DMtGd13bX2bEFJnd46Toim9tYalDjGSvVFziUnFxRy9IZ9zWhvoDV1fTXHOPWA8GxP4C15qKqNQbxKtmpUd9XVhnhfpclMaqejDg40H6MHJ9mn/Qm4wh/Sr/QpUNAB67EuEJQRSKsxenb1SasGO3dOv5UWchCA6EcLtIFQ/BEz4+BJrM9HRTC4XuIhTdW5aLUXOlSsUSpZe+heoIVV1M7HoFawQs+cUlJvimRU4MyYwNU5xVVzBK4Me7/uv2TR2JH5f5+9/1/dacCnaPqvXIUoLqNeA8p3mh4if4oT9RQD3yenbrAVDHvhbA8mG5c8U/xtxqiRwf3V0+IDx6om75lbQMqtqUpk26s/UV3XUaX/OVABsBDTKZ8T9oiq5jOl+A8q/HhwGsaEXzx0yodXuUILR4K7jthQC2wzlI+usyHeDr003oc7FFYYfWsEjf547a4i0mScj1i6RRgO9DNJ0cN3fA94l+G7aBbF4R/YruWvDyoEvlvQgTs/8CIv8OrmbDAZJ9q5lVbJTbAT2UIrv+9gJsjXH5/YLdnk4TusM7vwxszM3kEm4k43qW8x+Mft152FrqPwI1QRoHfEaDks/EBerGudqlQvnhX8NWcQH9+GjMb0OA3pxK23sejmCjY0da/WtHlsgA' }
+    ];
+
+    const cities = [
+      { name: 'Dehri on Sone (HQ)', badge: 'Head Office & Training Academy', desc: 'Central command HQ at Kalika Market, Rattubigha, plus our dedicated Ex-Army Training Centre at Katar, Dalmianagar.', focus: 'Command HQ, Training, PSU & Municipal Sites' },
+      { name: 'Patna', badge: 'State Capital Hub', desc: 'Major commercial, banking, and corporate security operations across Boring Road, Kankarbagh, and industrial zones.', focus: 'Banking (HDFC/ICICI), Corporate & VIP Escort' },
+      { name: 'Chapra', badge: 'North Bihar Hub', desc: 'Dedicated field supervision teams supporting telecom towers, banking branches, and institutional facilities.', focus: 'Telecom, Banking & Institutional' },
+      { name: 'Aurangabad', badge: 'Power & Municipal Hub', desc: 'Strong deployment footprint with Aurangabad Nagar Parishad and regional power infrastructure sites.', focus: 'Municipal Govt., Power & Infrastructure' },
+      { name: 'Sasaram', badge: 'Rohtas Corridor', desc: 'Rapid-response guarding squads covering highway infrastructure, commercial complexes, and healthcare facilities.', focus: 'Highway Infra & Commercial Security' },
+      { name: 'Gaya', badge: 'South Bihar Hub', desc: '24/7 manned guarding for automotive dealerships, educational campuses, and hospitality venues.', focus: 'Automotive (Maruti/Renault) & Hospitality' },
+      { name: 'Allahabad', badge: 'UP Expansion Hub', desc: 'Cross-border Uttar Pradesh operations providing vetted guards and fire-safety trained personnel.', focus: 'Infrastructure & Institutional' },
+      { name: 'Ranchi', badge: 'Jharkhand Hub', desc: 'Regional operations hub serving PSU establishments, telecom exchanges, and industrial warehouses.', focus: 'PSU (BSNL/PowerGrid) & Industrial' },
+      { name: 'Kolkata', badge: 'Eastern Metro Hub', desc: 'Strategic metro presence supporting corporate offices, logistics parks, and executive protection.', focus: 'Corporate, Logistics & VIP Security' }
+    ];
+
+    const galleryItems = [
+      { title: 'Ex-Army Parade & Physical Drill', cat: 'Training Centre', desc: 'Morning conditioning & turnout inspection at Katar Training Academy, Dalmianagar.', img: 'https://images.unsplash.com/photo-1579912437766-7896df6d3cd3?auto=format&fit=crop&w=900&q=80' },
+      { title: '24/7 Industrial Gate Control', cat: 'Field Operations', desc: 'Strict vehicle inspection, material gate-pass verification, and visitor screening.', img: 'https://images.unsplash.com/photo-1582139329536-e7284fece509?auto=format&fit=crop&w=900&q=80' },
+      { title: 'VIP Close Protection & Screening', cat: 'VIP & Screening', desc: 'Metal detector sweeps and armed/unarmed executive escort teams.', img: 'https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=900&q=80' },
+      { title: 'CCTV & Command Surveillance', cat: 'Field Operations', desc: 'Integrated monitoring and rapid incident reporting across high-security zones.', img: 'https://images.unsplash.com/photo-1557597774-9d273605dfa9?auto=format&fit=crop&w=900&q=80' },
+      { title: 'Fire-Fighting & Safety Readiness', cat: 'Training Centre', desc: 'Routine fire-drill training led by Ex-Army Fire Officer protocols.', img: 'https://images.unsplash.com/photo-1599708153386-62bf3f035c78?auto=format&fit=crop&w=900&q=80' },
+      { title: 'Corporate & Public Event Security', cat: 'Events', desc: 'Crowd management, access control, and perimeter protection for large gatherings.', img: 'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=900&q=80' }
+    ];
+
+    let charts = {};
+
+    function applySavedTheme() {
+      const saved = localStorage.getItem('ncss_theme') || 'dark';
+      document.documentElement.classList.toggle('dark', saved === 'dark');
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('ncss_theme', isDark ? 'dark' : 'light');
+      initCharts();
+      showToast(`Switched to ${isDark ? 'Tactical Dark' : 'Crisp White'} Theme`, 'info');
+    }
+
+    function initCharts() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#CBD5E1' : '#334155';
+      const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)';
+      const borderColor = isDark ? '#0B1120' : '#F8FAFC';
+      Object.values(charts).forEach(c => c && c.destroy());
+      charts.doughnut = new Chart(document.getElementById('industryDoughnutChart'), {
+        type: 'doughnut',
+        data: { labels: ['Power (40%)', 'Infrastructure (20%)', 'Banking (20%)', 'Other (20%)'], datasets: [{ data: [40, 20, 20, 20], backgroundColor: ['#F5B82E', '#2563EB', '#10B981', '#DC2626'], borderColor, borderWidth: 3 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: textColor, font: { size: 11 } } } } }
+      });
+      charts.bar = new Chart(document.getElementById('sectorBarChart'), {
+        type: 'bar',
+        data: { labels: ['Private', 'Govt.', 'Semi-Govt.'], datasets: [{ label: 'Client Share (%)', data: [47, 30, 23], backgroundColor: ['#F5B82E', '#2563EB', '#10B981'], borderRadius: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 60, ticks: { color: textColor }, grid: { color: gridColor } }, x: { ticks: { color: textColor }, grid: { display: false } } }, plugins: { legend: { display: false } } }
+      });
+      charts.area = new Chart(document.getElementById('growthAreaChart'), {
+        type: 'line',
+        data: { labels: ['2021', '2022', '2023', '2024', '2025', '2026'], datasets: [{ label: 'Growth Index', data: [100, 130, 169, 220, 286, 372], borderColor: '#DC2626', backgroundColor: isDark ? 'rgba(220, 38, 38, 0.2)' : 'rgba(220, 38, 38, 0.12)', fill: true, tension: 0.35, pointBackgroundColor: '#F5B82E' }] },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { ticks: { color: textColor }, grid: { color: gridColor } }, x: { ticks: { color: textColor }, grid: { display: false } } }, plugins: { legend: { display: false } } }
+      });
+    }
+
+    function renderPartners() {
+      const marquee = document.getElementById('partner-marquee-track');
+      const grid = document.getElementById('partner-grid');
+      const marqueeHTML = partners.map(p => `
+        <div class="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-obsidian-950/80 border border-slate-800 hover:border-gold-400 transition">
+          <span class="w-11 h-8 rounded-lg bg-white p-1 flex items-center justify-center shrink-0 overflow-hidden">
+            <img src="${p.logo}" alt="${p.name}" class="max-w-full max-h-full object-contain" />
+          </span>
+          <span class="font-display font-bold text-sm uppercase text-slate-200 whitespace-nowrap">${p.name}</span>
+        </div>
+      `).join('');
+      marquee.innerHTML = marqueeHTML + marqueeHTML;
+
+      grid.innerHTML = partners.map(p => `
+        <div class="partner-card bg-white dark:bg-obsidian-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center text-center cursor-pointer relative overflow-hidden">
+          <div class="partner-brand flex flex-col items-center">
+            <div class="w-full max-w-[8rem] h-16 rounded-xl bg-white p-2 flex items-center justify-center shadow-sm border border-slate-100 mb-3 overflow-hidden">
+              <img src="${p.logo}" alt="${p.name}" class="max-w-full max-h-full object-contain" />
+            </div>
+            <div class="font-display font-bold text-lg uppercase text-slate-900 dark:text-white leading-tight">${p.name}</div>
+          </div>
+          <span class="sector-pill mt-2 px-3 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400">${p.sector}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderCities(activeIdx = 0) {
+      const btnWrap = document.getElementById('city-buttons');
+      btnWrap.innerHTML = cities.map((c, i) => `
+        <button onclick="renderCities(${i})"
+          class="px-3.5 py-2 rounded-xl text-xs font-bold transition ${i === activeIdx ? 'bg-amber-500 text-obsidian-950 shadow-md' : 'bg-white dark:bg-obsidian-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400'}">${c.name}</button>
+      `).join('');
+      const active = cities[activeIdx];
+      document.getElementById('city-detail-panel').innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="font-display text-2xl font-bold uppercase text-slate-900 dark:text-white">${active.name}</h4>
+          <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400">${active.badge}</span>
+        </div>
+        <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${active.desc}</p>
+        <div class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5"><i data-lucide="shield-check" class="w-4 h-4"></i> Key Focus: ${active.focus}</div>
+      `;
+      lucide.createIcons();
+    }
+
+    function renderGallery(filter = 'All') {
+      const grid = document.getElementById('gallery-grid');
+      const list = filter === 'All' ? galleryItems : galleryItems.filter(i => i.cat === filter);
+      grid.innerHTML = list.map(item => `
+        <div onclick="openLightbox('${item.img}', '${item.title}', '${item.cat}', '${item.desc}')"
+          class="group bg-white dark:bg-obsidian-900 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 hover:border-amber-400 transition shadow-sm cursor-pointer">
+          <div class="h-52 overflow-hidden relative bg-obsidian-800">
+            <img src="${item.img}" onerror="this.src='https://placehold.co/800x500/0B1120/F5B82E?text=N.C.S.S.+Operations'" alt="${item.title}" class="w-full h-full object-cover group-hover:scale-110 transition duration-500" />
+            <div class="absolute inset-0 bg-obsidian-950/30 group-hover:bg-obsidian-950/10 transition flex items-center justify-center opacity-0 group-hover:opacity-100">
+              <span class="px-3 py-1.5 rounded-full bg-obsidian-950/80 text-gold-400 text-xs font-bold flex items-center gap-1"><i data-lucide="zoom-in" class="w-4 h-4"></i> Zoom</span>
+            </div>
+          </div>
+          <div class="p-4">
+            <span class="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400">${item.cat}</span>
+            <h4 class="font-display text-lg font-bold text-slate-900 dark:text-white mt-2">${item.title}</h4>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${item.desc}</p>
+          </div>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function filterGallery(cat, btn) {
+      document.querySelectorAll('.gal-btn').forEach(b => {
+        b.className = 'gal-btn px-4 py-2 rounded-xl text-xs font-bold bg-white dark:bg-obsidian-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition';
+      });
+      btn.className = 'gal-btn px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-obsidian-950 transition';
+      renderGallery(cat);
+    }
+
+    function openLightbox(img, title, cat, desc) {
+      document.getElementById('lightbox-img').src = img;
+      document.getElementById('lightbox-title').textContent = title;
+      document.getElementById('lightbox-cat').textContent = cat;
+      document.getElementById('lightbox-desc').textContent = desc;
+      document.getElementById('lightbox-modal').classList.remove('hidden');
+    }
+    function closeLightbox() { document.getElementById('lightbox-modal').classList.add('hidden'); }
+
+    function calculateEstimate() {
+      const guards = Number(document.getElementById('est-slider').value);
+      const cat = document.getElementById('est-category').value;
+      const shift = Number(document.getElementById('est-shift').value);
+      const baseMonthly = { civilian: 16000, exarmy: 21500, armed: 26000, supervisor: 23000 }[cat];
+      const shiftMultiplier = shift === 12 ? 1.32 : 1;
+      const total = Math.round(guards * baseMonthly * shiftMultiplier);
+      const supervisors = Math.max(1, Math.ceil(guards / 10));
+      document.getElementById('est-guard-count').textContent = `${guards} Guards`;
+      document.getElementById('est-total').textContent = '₹' + total.toLocaleString('en-IN');
+      document.getElementById('est-supervisors').textContent = supervisors;
+    }
+
+    function openLockedPortalModal() {
+      document.getElementById('access-denied-box').classList.add('hidden');
+      document.getElementById('locked-portal-modal').classList.remove('hidden');
+    }
+    function closeLockedPortalModal() { document.getElementById('locked-portal-modal').classList.add('hidden'); }
+    function handleLockedLoginAttempt(e) {
+      e.preventDefault();
+      const card = document.getElementById('locked-portal-card');
+      const box = document.getElementById('access-denied-box');
+      box.classList.remove('hidden');
+      card.classList.remove('animate-shake');
+      void card.offsetWidth;
+      card.classList.add('animate-shake');
+      showToast('Access Denied: Operations Portal is locked until Phase 2 backend integration.', 'error');
+    }
+
+    function toggleMobileMenu() { document.getElementById('mobile-menu').classList.toggle('hidden'); }
+    function submitInquiry(e) {
+      e.preventDefault();
+      e.target.reset();
+      showToast('Inquiry received! N.C.S.S. Command Desk will contact you shortly.', 'success');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const styles = {
+        info: 'bg-obsidian-900 border-amber-400/60 text-amber-200',
+        success: 'bg-obsidian-900 border-emerald-500/60 text-emerald-300',
+        error: 'bg-obsidian-900 border-crimson-600/70 text-red-300'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-bold transition transform translate-y-2 opacity-0 ${styles[type]}`;
+      el.textContent = message;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => { el.classList.add('opacity-0', 'translate-y-2'); setTimeout(() => el.remove(), 300); }, 3200);
+    }
+
+    function animateKPIs() {
+      document.querySelectorAll('.kpi-counter').forEach(el => {
+        const target = +el.dataset.target;
+        let current = 0;
+        const step = Math.max(1, Math.ceil(target / 30));
+        const timer = setInterval(() => {
+          current += step;
+          if (current >= target) { el.textContent = target; clearInterval(timer); }
+          else el.textContent = current;
+        }, 30);
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.ncss-logo-img').forEach(img => img.src = NCSS_LOGO);
+      applySavedTheme();
+      lucide.createIcons();
+      animateKPIs();
+      renderPartners();
+      renderCities(0);
+      renderGallery('All');
+      calculateEstimate();
+      initCharts();
+    });
+  </script>
+</body>
+</html>
