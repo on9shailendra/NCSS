@@ -179,237 +179,78 @@
       border: 1px solid #1e293b;
     }
 
-    /* Print styling — prints ONLY the active print target (Invoice OR Attendance PDF) */
+    /* Dedicated Single-Copy Print Root (Eliminates 10-page position:fixed repeats forever!) */
+    #ncss-print-root {
+      display: none;
+    }
+
     @media print {
       @page {
         size: A4 portrait;
         margin: 6mm;
       }
-      body * { visibility: hidden !important; }
-      body.print-mode-invoice,
-      body.print-mode-invoice html {
+      html.ncss-printing-active,
+      body.ncss-printing-active {
         margin: 0 !important;
         padding: 0 !important;
-        width: 100% !important;
-        height: auto !important;
-        overflow: visible !important;
-        background: #ffffff !important;
-      }
-      body.print-mode-invoice #invoice-print-area,
-      body.print-mode-invoice #invoice-print-area * { visibility: visible !important; }
-      body.print-mode-invoice #invoice-print-area {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 196mm !important;
-        max-width: 196mm !important;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        box-shadow: none !important;
-        border: none !important;
-        border-radius: 0 !important;
-        transform-origin: top left !important;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
-        page-break-after: avoid !important;
-        break-after: avoid !important;
-      }
-      body.print-mode-invoice #invoice-a4-sheet {
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
-      }
-
-      html.print-mode-attendance,
-      body.print-mode-attendance {
-        margin: 0 !important;
-        padding: 0 !important;
-        width: 287mm !important;
-        height: 198mm !important;
-        max-height: 198mm !important;
-        overflow: hidden !important;
-        background: #ffffff !important;
-      }
-      body.print-mode-attendance > *:not(#modal-attendance-pdf) {
-        display: none !important;
-      }
-      body.print-mode-attendance #modal-attendance-pdf {
-        position: static !important;
-        display: block !important;
-        inset: auto !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        background: #ffffff !important;
-        overflow: visible !important;
-      }
-      body.print-mode-attendance #modal-attendance-pdf > div {
-        box-shadow: none !important;
-        border-radius: 0 !important;
-        max-width: none !important;
         width: auto !important;
-        margin: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
         overflow: visible !important;
-      }
-      body.print-mode-attendance #attendance-print-area,
-      body.print-mode-attendance #attendance-print-area * { visibility: visible !important; }
-      body.print-mode-attendance #attendance-print-area {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
         background: #ffffff !important;
         color: #0f172a !important;
-        padding: 0 !important;
+      }
+      body.ncss-printing-active > *:not(#ncss-print-root) {
+        display: none !important;
+      }
+      body.ncss-printing-active #ncss-print-root,
+      body.ncss-printing-active #ncss-print-root * {
+        visibility: visible !important;
+      }
+      body.ncss-printing-active #ncss-print-root {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
         margin: 0 !important;
-        overflow: visible !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
         box-shadow: none !important;
         border: none !important;
-        transform-origin: top left !important;
+        overflow: visible !important;
+      }
+      body.ncss-printing-active #ncss-print-root .no-print {
+        display: none !important;
+      }
+      body.ncss-printing-active #ncss-print-root .ncss-print-single-frame {
+        position: relative !important;
+        overflow: visible !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
         page-break-after: avoid !important;
         break-after: avoid !important;
       }
-      body.print-mode-attendance #attendance-a4-sheet {
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
-      }
-      body.print-mode-payment #payment-print-area,
-      body.print-mode-payment #payment-print-area * { visibility: visible !important; }
-      body.print-mode-payment #payment-print-area {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        padding: 12px !important;
-        margin: 0 !important;
-        box-shadow: none !important;
-      }
-      body.print-mode-guarddoc #guard-doc-print-area,
-      body.print-mode-guarddoc #guard-doc-print-area * { visibility: visible !important; }
-      body.print-mode-guarddoc #guard-doc-print-area {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        padding: 14px !important;
-        margin: 0 !important;
-        box-shadow: none !important;
-        border: none !important;
-      }
-      html.print-mode-reqletter,
-      body.print-mode-reqletter {
-        height: auto !important;
-        width: 100% !important;
-        overflow: visible !important;
-        background: #ffffff !important;
-        margin: 0 !important;
-        padding: 0 !important;
-      }
-      body.print-mode-reqletter #portal-sidebar,
-      body.print-mode-reqletter header,
-      body.print-mode-reqletter .no-print {
-        display: none !important;
-      }
-      body.print-mode-reqletter #portal-app,
-      body.print-mode-reqletter main,
-      body.print-mode-reqletter #main-content,
-      body.print-mode-reqletter #req-workbench-split,
-      body.print-mode-reqletter #req-preview-pane {
-        display: block !important;
-        position: static !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        height: auto !important;
-        max-height: none !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        border: none !important;
-        border-radius: 0 !important;
-        box-shadow: none !important;
-        background: #ffffff !important;
-        overflow: visible !important;
-      }
-      body.print-mode-reqletter #req-letter-print-area,
-      body.print-mode-reqletter #req-letter-print-area * { visibility: visible !important; }
-      body.print-mode-reqletter #req-letter-print-area {
-        position: static !important;
-        display: block !important;
+      body.ncss-printing-active #ncss-print-root .req-page-break {
         width: 196mm !important;
         max-width: 196mm !important;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        padding: 0 !important;
         margin: 0 auto !important;
-        box-shadow: none !important;
-        border: none !important;
-      }
-      body.print-mode-reqletter #req-letter-print-area > * + * {
-        margin-top: 0 !important;
-      }
-      body.print-mode-reqletter .req-page-break {
-        width: 196mm !important;
-        max-width: 196mm !important;
-        margin: 0 !important;
         padding: 0 !important;
         box-shadow: none !important;
         border-radius: 0 !important;
-        overflow: hidden !important;
+        overflow: visible !important;
         box-sizing: border-box !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
         page-break-after: always !important;
         break-after: page !important;
       }
-      body.print-mode-reqletter .req-page-break:last-child {
+      body.ncss-printing-active #ncss-print-root .req-page-break:last-child {
         page-break-after: auto !important;
         break-after: auto !important;
-      }
-      body.print-mode-summary #summary-print-area,
-      body.print-mode-summary #summary-print-area * { visibility: visible !important; }
-      body.print-mode-summary #summary-print-area {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        padding: 12px !important;
-        margin: 0 !important;
-        box-shadow: none !important;
-        border: none !important;
-      }
-      body.print-mode-payslip #guard-payslip-print-area,
-      body.print-mode-payslip #guard-payslip-print-area * { visibility: visible !important; }
-      body.print-mode-payslip #guard-payslip-print-area {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        padding: 16px !important;
-        margin: 0 !important;
-        box-shadow: none !important;
-        border: none !important;
-      }
-      body.print-mode-advance #advance-print-area,
-      body.print-mode-advance #advance-print-area * { visibility: visible !important; }
-      body.print-mode-advance #advance-print-area {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        padding: 12px !important;
-        margin: 0 !important;
-        box-shadow: none !important;
-        border: none !important;
       }
       .no-print { display: none !important; }
     }
@@ -566,78 +407,21 @@
         transform: rotate(180deg);
       }
     }
-    /* Print support for Shift Roster & Multi-Site P&L */
+    /* Hide floating UI chrome in any browser print */
     @media print {
       #mobile-bottom-nav,
       #ncss-sync-shimmer-bar,
       #drawer-compliance-alerts,
-      #modal-command-palette { display: none !important; }
-      body.print-mode-roster #roster-print-area,
-      body.print-mode-roster #roster-print-area * { visibility: visible !important; }
-      body.print-mode-roster #roster-print-area {
-        position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important;
-        background: #ffffff !important; color: #0f172a !important; padding: 14px !important;
-      }
-      body.print-mode-pnl #pnl-print-area,
-      body.print-mode-pnl #pnl-print-area * { visibility: visible !important; }
-      body.print-mode-pnl #pnl-print-area {
-        position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important;
-        background: #ffffff !important; color: #0f172a !important; padding: 14px !important;
-      }
-      html.print-mode-sitepay-lh,
-      body.print-mode-sitepay-lh {
-        height: auto !important;
-        width: 100% !important;
-        overflow: visible !important;
-        background: #ffffff !important;
-        margin: 0 !important;
-        padding: 0 !important;
-      }
-      body.print-mode-sitepay-lh > *:not(#modal-sitepay-letterhead) {
-        display: none !important;
-      }
-      body.print-mode-sitepay-lh #modal-sitepay-letterhead {
-        position: static !important;
-        display: block !important;
-        inset: auto !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        background: #ffffff !important;
-        overflow: visible !important;
-      }
-      body.print-mode-sitepay-lh #modal-sitepay-letterhead > div {
-        max-width: none !important;
-        max-height: none !important;
-        width: 100% !important;
-        border: none !important;
-        border-radius: 0 !important;
-        box-shadow: none !important;
-        overflow: visible !important;
-        background: #ffffff !important;
-      }
-      body.print-mode-sitepay-lh #sitepay-letterhead-scroll-wrap {
-        overflow: visible !important;
-        padding: 0 !important;
-        background: #ffffff !important;
-      }
-      body.print-mode-sitepay-lh #sitepay-letterhead-print-area,
-      body.print-mode-sitepay-lh #sitepay-letterhead-print-area * { visibility: visible !important; }
-      body.print-mode-sitepay-lh #sitepay-letterhead-print-area {
-        position: static !important;
-        display: block !important;
-        width: 196mm !important;
-        max-width: 196mm !important;
-        margin: 0 auto !important;
-        padding: 0 !important;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        box-shadow: none !important;
-        border: none !important;
-      }
+      #modal-command-palette,
+      #toast-container,
+      #ncss-hover-tip { display: none !important; }
     }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-obsidian-950 dark:text-slate-100 antialiased min-h-screen">
+
+  <!-- Dedicated Single-Copy Print Container (Always prints strictly once, never repeats pages) -->
+  <div id="ncss-print-root" aria-hidden="true"></div>
 
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-[160] flex flex-col gap-2 sm:max-w-sm pointer-events-none"></div>
@@ -4436,13 +4220,9 @@
 
     function exportPortalJsonBackup() {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_Portal_Backup_${getTodayDate().toLocaleDateString('en-CA')}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Full portal database backup (JSON) downloaded!', 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_Portal_Backup_${getTodayDate().toLocaleDateString('en-CA')}.json`)) {
+        showToast('Full portal database backup (JSON) downloaded!', 'success');
+      }
     }
 
     function saveState() {
@@ -4775,32 +4555,50 @@
       return { ssPersons, ssDays, sgPersons, sgDays, totalPersons: ssPersons + sgPersons, totalDuties: ssDays + sgDays, P, OT, A, L };
     }
 
+    // Half-Down Rounding Rule for Invoice & Request Letter / Financial Quotation:
+    // Decimal <= 0.5 rounds DOWN (e.g., 36.5 -> 36, 36.4 -> 36, 2359.50 -> 2359)
+    // Decimal >  0.5 rounds UP   (e.g., 36.6 -> 37, 20802.92 -> 20803)
+    function ncssRoundHalfDown(n) {
+      const num = Number(n);
+      if (!isFinite(num) || isNaN(num)) return 0;
+      const sign = num < 0 ? -1 : 1;
+      const abs = Math.abs(num);
+      const flo = Math.floor(abs);
+      const frac = abs - flo;
+      const res = frac > (0.5 + 1e-9) ? flo + 1 : flo;
+      return sign * res;
+    }
+
+    function fmtRound0(n) {
+      return ncssRoundHalfDown(n).toFixed(2);
+    }
+
     function calcInvoiceNumbers(cfg) {
       const dim = Math.max(1, Number(cfg.daysInMonth) || 30);
       const ssDays = Number(cfg.ssDays) || 0;
-      const ssWage = Number(cfg.ssWage) || 0;
+      const ssWage = ncssRoundHalfDown(Number(cfg.ssWage) || 0);
       const sgDays = Number(cfg.sgDays) || 0;
-      const sgWage = Number(cfg.sgWage) || 0;
+      const sgWage = ncssRoundHalfDown(Number(cfg.sgWage) || 0);
 
-      const ssPerDay = ssWage > 0 ? (ssWage / dim) : 0;
-      const sgPerDay = sgWage > 0 ? (sgWage / dim) : 0;
-      const ssTotal = (ssDays / dim) * ssWage;
-      const sgTotal = (sgDays / dim) * sgWage;
+      const ssPerDay = ssWage > 0 ? ncssRoundHalfDown(ssWage / dim) : 0;
+      const sgPerDay = sgWage > 0 ? ncssRoundHalfDown(sgWage / dim) : 0;
+      const ssTotal = ncssRoundHalfDown((ssDays / dim) * ssWage);
+      const sgTotal = ncssRoundHalfDown((sgDays / dim) * sgWage);
       const subTotal = ssTotal + sgTotal;
 
       const servicePct = Number(cfg.servicePct) || 0;
-      const serviceAmt = subTotal * (servicePct / 100);
+      const serviceAmt = ncssRoundHalfDown(subTotal * (servicePct / 100));
       const taxableTotal = subTotal + serviceAmt;
 
       let cgstAmt = 0, sgstAmt = 0, igstAmt = 0;
       if (cfg.gstApplied) {
-        if (cfg.cgstOn) cgstAmt = taxableTotal * ((Number(cfg.cgstRate) || 0) / 100);
-        if (cfg.sgstOn) sgstAmt = taxableTotal * ((Number(cfg.sgstRate) || 0) / 100);
-        if (cfg.igstOn) igstAmt = taxableTotal * ((Number(cfg.igstRate) || 0) / 100);
+        if (cfg.cgstOn) cgstAmt = ncssRoundHalfDown(taxableTotal * ((Number(cfg.cgstRate) || 0) / 100));
+        if (cfg.sgstOn) sgstAmt = ncssRoundHalfDown(taxableTotal * ((Number(cfg.sgstRate) || 0) / 100));
+        if (cfg.igstOn) igstAmt = ncssRoundHalfDown(taxableTotal * ((Number(cfg.igstRate) || 0) / 100));
       }
       const totalGst = cgstAmt + sgstAmt + igstAmt;
       const preRoundTotal = taxableTotal + totalGst;
-      const grandTotal = Math.round(preRoundTotal);
+      const grandTotal = ncssRoundHalfDown(preRoundTotal);
       const roundOff = grandTotal - preRoundTotal;
 
       return {
@@ -6872,14 +6670,261 @@ This will permanently delete the whole ${monthLabel} attendance sheet for ${site
     }
 
     // =========================================================================
-    // UNIVERSAL HIGH-RES JPG EXPORTER + 1-CLICK DIRECT PRINT + BILINGUAL UNLOCK
+    // UNIVERSAL SINGLE-COPY PRINT + SINGLE-DOWNLOAD DEDUP ENGINE + JPG EXPORTER
     // =========================================================================
+    let __ncssPrintInProgress = false;
+    let __ncssJpgInProgress = false;
+    let __ncssDownloadModalBusy = false;
+    const __ncssRecentDownloads = new Map();
+    const __ncssActiveExports = new Set();
+
+    // Guarantees any file download executes strictly ONCE per command (blocks duplicate clicks / double-fires)
+    function ncssTriggerSingleDownload(href, filename, isBlobUrl = false) {
+      const cleanFile = String(filename || 'NCSS_Document');
+      const now = Date.now();
+      const lastTs = __ncssRecentDownloads.get(cleanFile) || 0;
+      if (now - lastTs < 2500) {
+        if (isBlobUrl && href) {
+          try { URL.revokeObjectURL(href); } catch (_) {}
+        }
+        return false;
+      }
+      __ncssRecentDownloads.set(cleanFile, now);
+      if (__ncssRecentDownloads.size > 40) {
+        for (const [k, ts] of __ncssRecentDownloads.entries()) {
+          if (now - ts > 10000) __ncssRecentDownloads.delete(k);
+        }
+      }
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = cleanFile;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      if (isBlobUrl && href) {
+        setTimeout(() => { try { URL.revokeObjectURL(href); } catch (_) {} }, 4000);
+      }
+      return true;
+    }
+
+    function ncssDownloadBlobOnce(blob, filename) {
+      const cleanFile = String(filename || 'NCSS_Document');
+      const now = Date.now();
+      if (now - (__ncssRecentDownloads.get(cleanFile) || 0) < 2500) {
+        return false;
+      }
+      const url = URL.createObjectURL(blob);
+      return ncssTriggerSingleDownload(url, cleanFile, true);
+    }
+
+    // Copies any live <canvas> (e.g. QR codes / charts) into <img> inside cloned print DOM
+    function ncssPreserveCanvasesInClone(sourceEl, cloneEl) {
+      const srcCanvases = sourceEl.querySelectorAll('canvas');
+      const dstCanvases = cloneEl.querySelectorAll('canvas');
+      srcCanvases.forEach((sc, idx) => {
+        const dc = dstCanvases[idx];
+        if (!dc) return;
+        try {
+          const img = document.createElement('img');
+          img.src = sc.toDataURL('image/png');
+          img.className = dc.className;
+          img.style.cssText = dc.style.cssText;
+          img.width = sc.width;
+          img.height = sc.height;
+          dc.replaceWith(img);
+        } catch (_) {}
+      });
+    }
+
+    // Universal Single-Copy Print Engine:
+    // Clones ONLY the target document into #ncss-print-root (position: static) while hiding the rest of <body>
+    // via display:none so the browser prints strictly 1 clean copy — NEVER 10 repeated pages!
+    function ncssPrintElementOnce(sourceEl, opts = {}) {
+      if (!sourceEl) return;
+      if (__ncssPrintInProgress) {
+        showToast('Print dialog is already opening — please wait.', 'info');
+        return;
+      }
+      const root = document.getElementById('ncss-print-root');
+      if (!root) return;
+
+      __ncssPrintInProgress = true;
+      const orientation = opts.orientation === 'landscape' ? 'landscape' : 'portrait';
+      const margin = opts.margin || (orientation === 'landscape' ? '5mm' : '6mm');
+      const prevTitle = document.title;
+      if (opts.docTitle) {
+        document.title = String(opts.docTitle).replace(/[\\/:*?"<>|]+/g, '_');
+      }
+
+      // Enforce exact @page orientation & margin
+      let dynStyle = document.getElementById('ncss-dynamic-page-size');
+      if (!dynStyle) {
+        dynStyle = document.createElement('style');
+        dynStyle.id = 'ncss-dynamic-page-size';
+        document.head.appendChild(dynStyle);
+      }
+      dynStyle.textContent = `@media print { @page { size: A4 ${orientation}; margin: ${margin}; } }`;
+
+      // Prepare clean isolated clone
+      const clone = sourceEl.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.querySelectorAll('.no-print').forEach(el => el.remove());
+      clone.querySelectorAll('.overflow-x-auto, .overflow-y-auto, .overflow-hidden').forEach(el => {
+        el.style.overflow = 'visible';
+        el.style.maxHeight = 'none';
+      });
+      ncssPreserveCanvasesInClone(sourceEl, clone);
+      if (opts.grayscale) clone.classList.add('ncss-grayscale-mode');
+
+      // Render off-screen briefly to measure true natural width/height for exact A4 auto-fit
+      root.innerHTML = '';
+      root.style.display = 'block';
+      root.style.position = 'fixed';
+      root.style.left = '-99999px';
+      root.style.top = '0';
+      root.style.visibility = 'hidden';
+      root.style.pointerEvents = 'none';
+
+      if (opts.singlePageA4) {
+        const isLand = orientation === 'landscape';
+        const targetW = isLand ? 1050 : 736;
+        const targetH = isLand ? 714 : 1022;
+        const measureW = Math.max(targetW, opts.naturalMinW || targetW);
+
+        const frame = document.createElement('div');
+        frame.className = 'ncss-print-single-frame';
+        clone.style.boxSizing = 'border-box';
+        clone.style.width = `${measureW}px`;
+        clone.style.maxWidth = 'none';
+        clone.style.overflow = 'visible';
+        clone.style.margin = '0px';
+        clone.style.borderRadius = '0';
+        clone.style.boxShadow = 'none';
+        clone.style.transform = '';
+        frame.appendChild(clone);
+        root.appendChild(frame);
+
+        // Measure FULL outer border-box dimensions (offsetWidth/offsetHeight + getBoundingClientRect include borders!)
+        const rect1 = clone.getBoundingClientRect();
+        const naturalW = Math.max(measureW, clone.offsetWidth || 0, Math.ceil(rect1.width || 0), (clone.scrollWidth || 0) + 6);
+        clone.style.width = `${naturalW}px`;
+        const rect2 = clone.getBoundingClientRect();
+        const naturalH = Math.max(clone.offsetHeight || 0, Math.ceil(rect2.height || 0), (clone.scrollHeight || 0) + 8);
+
+        const scaleX = (targetW - 4) / naturalW;
+        const scaleY = naturalH > 0 ? ((targetH - 12) / naturalH) : 1;
+        const scale = Math.max(0.45, Math.min(1, scaleX, scaleY));
+
+        clone.style.transformOrigin = 'top left';
+        clone.style.transform = scale < 0.999 ? `scale(${scale.toFixed(4)})` : '';
+        frame.style.width = `${Math.ceil(naturalW * scale) + 4}px`;
+        frame.style.height = `${Math.min(targetH, Math.ceil(naturalH * scale) + 12)}px`;
+      } else if (opts.multiPageReqLetter) {
+        const PRINT_W = 736;
+        const MAX_A4_H = 1036;
+        clone.style.width = `${PRINT_W}px`;
+        clone.style.maxWidth = `${PRINT_W}px`;
+        clone.style.margin = '0 auto';
+        clone.style.padding = '0';
+        clone.style.boxShadow = 'none';
+        clone.style.border = 'none';
+        root.appendChild(clone);
+
+        const pages = Array.from(clone.querySelectorAll('.req-page-break'));
+        pages.forEach(pg => {
+          const inner = pg.querySelector('.req-page-inner') || pg.firstElementChild;
+          pg.style.width = `${PRINT_W}px`;
+          pg.style.maxWidth = `${PRINT_W}px`;
+          pg.style.margin = '0';
+          pg.style.padding = '0';
+          pg.style.overflow = 'visible';
+          if (inner) {
+            inner.style.boxSizing = 'border-box';
+            inner.style.width = `${PRINT_W}px`;
+            inner.style.maxWidth = `${PRINT_W}px`;
+            inner.style.transform = '';
+            inner.style.transformOrigin = 'top left';
+            inner.style.borderRadius = '0';
+            inner.style.boxShadow = 'none';
+            const r = inner.getBoundingClientRect();
+            const naturalH = Math.max(inner.offsetHeight || 0, Math.ceil(r.height || 0), (inner.scrollHeight || 0) + 8);
+            if (naturalH > MAX_A4_H) {
+              const ratio = Math.max(0.65, Math.min(0.99, (MAX_A4_H - 12) / naturalH));
+              inner.style.width = `${Math.round(PRINT_W / ratio)}px`;
+              inner.style.maxWidth = `${Math.round(PRINT_W / ratio)}px`;
+              inner.style.transform = `scale(${ratio.toFixed(4)})`;
+              pg.style.height = `${Math.min(MAX_A4_H, Math.ceil(naturalH * ratio) + 10)}px`;
+            } else {
+              pg.style.height = 'auto';
+            }
+          }
+        });
+      } else {
+        clone.style.width = '100%';
+        clone.style.maxWidth = 'none';
+        clone.style.margin = '0';
+        clone.style.padding = opts.padding || '0px';
+        clone.style.boxShadow = 'none';
+        clone.style.borderRadius = '0';
+        root.appendChild(clone);
+      }
+
+      // Clear temporary off-screen inline styles so @media print CSS controls #ncss-print-root cleanly
+      root.removeAttribute('style');
+
+      document.documentElement.classList.add('ncss-printing-active');
+      document.body.classList.add('ncss-printing-active');
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        window.removeEventListener('afterprint', cleanup);
+        window.removeEventListener('focus', onFocusCleanup);
+        document.documentElement.classList.remove('ncss-printing-active');
+        document.body.classList.remove('ncss-printing-active');
+        root.innerHTML = '';
+        root.removeAttribute('style');
+        const st = document.getElementById('ncss-dynamic-page-size');
+        if (st) st.remove();
+        document.title = prevTitle;
+        if (typeof opts.afterResetCb === 'function') {
+          try { opts.afterResetCb(); } catch (_) {}
+        }
+        setTimeout(() => { __ncssPrintInProgress = false; }, 500);
+      };
+      const onFocusCleanup = () => {
+        setTimeout(cleanup, 300);
+      };
+
+      window.addEventListener('afterprint', cleanup, { once: true });
+
+      setTimeout(() => {
+        try {
+          window.print();
+        } finally {
+          window.addEventListener('focus', onFocusCleanup, { once: true });
+          setTimeout(() => {
+            if (!window.matchMedia || !window.matchMedia('print').matches) {
+              cleanup();
+            }
+          }, 1500);
+        }
+      }, 110);
+    }
+
     async function downloadElementAsJPG(targetEl, fileBaseName, opts = {}) {
       if (!targetEl) { showToast('Nothing to capture for JPG.', 'error'); return; }
       if (typeof html2canvas === 'undefined') {
         showToast('JPG generator (html2canvas) failed to load. Check internet connection.', 'error');
         return;
       }
+      if (__ncssJpgInProgress && !opts._batchPass) {
+        showToast('JPG download is already in progress — please wait.', 'info');
+        return;
+      }
+      if (!opts._batchPass) __ncssJpgInProgress = true;
       showToast('Generating high-resolution JPG image...', 'info');
       const prevStyle = targetEl.getAttribute('style') || '';
       const cleanName = String(fileBaseName || 'NCSS_Document').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -6916,19 +6961,19 @@ This will permanently delete the whole ${monthLabel} attendance sheet for ${site
         }
 
         const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        a.download = `${cleanName}${opts.grayscale ? '_Grayscale' : ''}.jpg`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        showToast(`${cleanName}.jpg downloaded!`, 'success');
+        const outFilename = `${cleanName}${opts.grayscale ? '_Grayscale' : ''}.jpg`;
+        if (ncssTriggerSingleDownload(dataUrl, outFilename, false)) {
+          showToast(`${outFilename} downloaded!`, 'success');
+        }
       } catch (err) {
         console.error('JPG export error:', err);
         showToast('Could not generate JPG image. Try PDF Print instead.', 'error');
       } finally {
         if (prevStyle) targetEl.setAttribute('style', prevStyle);
         else targetEl.removeAttribute('style');
+        if (!opts._batchPass) {
+          setTimeout(() => { __ncssJpgInProgress = false; }, 800);
+        }
       }
     }
 
@@ -6948,19 +6993,28 @@ This will permanently delete the whole ${monthLabel} attendance sheet for ${site
     }
 
     async function downloadReqLetterAsJPG(grayscale = false) {
+      if (__ncssJpgInProgress) {
+        showToast('JPG download is already in progress — please wait.', 'info');
+        return;
+      }
       const area = document.getElementById('req-letter-print-area');
       if (!area) return;
-      const pages = Array.from(area.querySelectorAll('.req-page-break'));
-      const base = `NCSS_RequestLetter_${activeReqLetterDraft?.companyName || 'Client'}_${activeReqLetterDraft?.refNo || ''}`;
-      if (pages.length > 1) {
-        for (let idx = 0; idx < pages.length; idx++) {
-          const target = pages[idx].querySelector('.req-page-inner') || pages[idx];
-          await downloadElementAsJPG(target, `${base}_Page_${idx + 1}`, { scale: 2, expandWidth: true, minWidth: 820, grayscale });
-          await new Promise(r => setTimeout(r, 250));
+      __ncssJpgInProgress = true;
+      try {
+        const pages = Array.from(area.querySelectorAll('.req-page-break'));
+        const base = `NCSS_RequestLetter_${activeReqLetterDraft?.companyName || 'Client'}_${activeReqLetterDraft?.refNo || ''}`;
+        if (pages.length > 1) {
+          for (let idx = 0; idx < pages.length; idx++) {
+            const target = pages[idx].querySelector('.req-page-inner') || pages[idx];
+            await downloadElementAsJPG(target, `${base}_Page_${idx + 1}`, { scale: 2, expandWidth: true, minWidth: 820, grayscale, _batchPass: true });
+            await new Promise(r => setTimeout(r, 250));
+          }
+        } else {
+          const target = (pages[0] && pages[0].querySelector('.req-page-inner')) || pages[0] || area;
+          await downloadElementAsJPG(target, base, { scale: 2, expandWidth: true, minWidth: 820, grayscale, _batchPass: true });
         }
-      } else {
-        const target = (pages[0] && pages[0].querySelector('.req-page-inner')) || pages[0] || area;
-        await downloadElementAsJPG(target, base, { scale: 2, expandWidth: true, minWidth: 820, grayscale });
+      } finally {
+        setTimeout(() => { __ncssJpgInProgress = false; }, 800);
       }
     }
 
@@ -6969,66 +7023,14 @@ This will permanently delete the whole ${monthLabel} attendance sheet for ${site
       if (!area) return;
       const pages = Array.from(area.querySelectorAll('.req-page-break'));
       if (!pages.length) return;
-
-      document.body.classList.remove('print-mode-invoice', 'print-mode-attendance', 'print-mode-payment', 'print-mode-guarddoc', 'print-mode-summary', 'print-mode-payslip', 'print-mode-advance');
-      document.documentElement.classList.add('print-mode-reqletter');
-      document.body.classList.add('print-mode-reqletter');
-
-      // Temporarily force full A4 printable width (196mm ≈ 740px) to measure EVERY page accurately
-      const savedStyles = [];
-      const PRINT_W = 740;
-      const MAX_A4_H = 1046; // Safe single A4 portrait printable height (297mm - 12mm margins ≈ 1077px)
-
-      pages.forEach(pg => {
-        const inner = pg.querySelector('.req-page-inner') || pg.firstElementChild;
-        savedStyles.push({ el: pg, style: pg.getAttribute('style') || '' });
-        if (inner) savedStyles.push({ el: inner, style: inner.getAttribute('style') || '' });
-
-        pg.style.width = `${PRINT_W}px`;
-        pg.style.maxWidth = `${PRINT_W}px`;
-        pg.style.height = 'auto';
-        pg.style.overflow = 'hidden';
-
-        if (inner) {
-          inner.style.width = `${PRINT_W}px`;
-          inner.style.maxWidth = `${PRINT_W}px`;
-          inner.style.transform = '';
-          inner.style.transformOrigin = 'top left';
-          inner.style.borderRadius = '0';
-          inner.style.boxShadow = 'none';
-
-          const naturalH = inner.scrollHeight || inner.getBoundingClientRect().height || 0;
-          if (naturalH > MAX_A4_H) {
-            const ratio = Math.max(0.65, Math.min(0.99, (MAX_A4_H - 6) / naturalH));
-            inner.style.width = `${Math.round(PRINT_W / ratio)}px`;
-            inner.style.maxWidth = `${Math.round(PRINT_W / ratio)}px`;
-            inner.style.transform = `scale(${ratio.toFixed(4)})`;
-            pg.style.height = `${MAX_A4_H}px`;
-          } else {
-            pg.style.height = 'auto';
-          }
-        }
+      const docTitle = `NCSS_RequestLetter_${activeReqLetterDraft?.companyName || 'Client'}_${activeReqLetterDraft?.refNo || ''}`;
+      ncssPrintElementOnce(area, {
+        orientation: 'portrait',
+        margin: '6mm',
+        multiPageReqLetter: true,
+        docTitle,
+        afterResetCb
       });
-
-      let cleaned = false;
-      const cleanup = () => {
-        if (cleaned) return;
-        cleaned = true;
-        window.removeEventListener('afterprint', cleanup);
-        savedStyles.forEach(({ el, style }) => {
-          if (style) el.setAttribute('style', style);
-          else el.removeAttribute('style');
-        });
-        document.documentElement.classList.remove('print-mode-reqletter');
-        document.body.classList.remove('print-mode-reqletter');
-        if (typeof afterResetCb === 'function') afterResetCb();
-      };
-      window.addEventListener('afterprint', cleanup);
-
-      setTimeout(() => {
-        window.print();
-        setTimeout(cleanup, 1100);
-      }, 120);
     }
 
     // 1-CLICK DIRECT PRINT: ATTENDANCE (Supervisor only gets Field Officer / Supervisor blank lines — never stamps)
@@ -7239,11 +7241,14 @@ This will permanently delete the whole ${monthLabel} attendance sheet for ${site
     }
 
     function executeDownloadWithOptions(marksOrStamp, legacySig) {
-      const m = normalizeMarks(marksOrStamp, legacySig);
+      if (__ncssDownloadModalBusy) return;
       const ctx = pendingDownloadContext;
+      if (!ctx) return;
+      __ncssDownloadModalBusy = true;
+      setTimeout(() => { __ncssDownloadModalBusy = false; }, 900);
+      const m = normalizeMarks(marksOrStamp, legacySig);
       closeModal('modal-download-stamp');
       pendingDownloadContext = null;
-      if (!ctx) return;
 
       if (ctx.type === 'invoice') {
         refreshInvoicePreview(null, null, m);
@@ -7290,14 +7295,17 @@ This will permanently delete the whole ${monthLabel} attendance sheet for ${site
           }, 150);
         } else {
           setTimeout(() => {
-            document.body.classList.remove('print-mode-invoice', 'print-mode-attendance', 'print-mode-payment', 'print-mode-reqletter', 'print-mode-summary');
-            document.body.classList.add('print-mode-guarddoc');
-            window.print();
-            setTimeout(() => {
-              document.body.classList.remove('print-mode-guarddoc');
-              if (gdEl) gdEl.classList.remove('ncss-grayscale-mode');
-              renderGuardDocPreview();
-            }, 500);
+            const p = getPersonnelByPK(activeGuardDocPk);
+            ncssPrintElementOnce(gdEl, {
+              orientation: 'portrait',
+              margin: '6mm',
+              grayscale: m.grayscale,
+              docTitle: `NCSS_${activeGuardDocType}_${p?.name || 'Guard'}`,
+              afterResetCb: () => {
+                if (gdEl) gdEl.classList.remove('ncss-grayscale-mode');
+                renderGuardDocPreview();
+              }
+            });
           }, 120);
         }
       } else if (ctx.type === 'reqletter') {
@@ -7322,6 +7330,9 @@ This will permanently delete the whole ${monthLabel} attendance sheet for ${site
     }
 
     async function exportFormattedAttendanceExcel(sheetId, marksArg = false, legacySig = false) {
+      if (__ncssActiveExports.has('att_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('att_excel');
+      setTimeout(() => __ncssActiveExports.delete('att_excel'), 3000);
       const m = normalizeMarks(marksArg, legacySig);
       if (typeof ExcelJS === 'undefined') {
         showToast('ExcelJS library failed to load. Check internet connection.', 'error');
@@ -7604,13 +7615,9 @@ ${sl.monthShort}` : sl.day));
 
       const buffer = await wb.xlsx.writeBuffer();
       const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_${site.name.replace(/[^a-zA-Z0-9]/g, '_')}_${sheet.month}_Attendance${isGray ? '_Grayscale' : ''}${(m.stamp || m.ceo || m.accountant) ? '_Stamped' : ''}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`Attendance Excel downloaded ${describeMarkChoice(m)}!`, 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_${site.name.replace(/[^a-zA-Z0-9]/g, '_')}_${sheet.month}_Attendance${isGray ? '_Grayscale' : ''}${(m.stamp || m.ceo || m.accountant) ? '_Stamped' : ''}.xlsx`)) {
+        showToast(`Attendance Excel downloaded ${describeMarkChoice(m)}!`, 'success');
+      }
     }
 
     function openAttendancePDFModal(sheetId, marksArg = false, legacySig = false, autoJpg = false, autoDirectPrint = false) {
@@ -7795,69 +7802,21 @@ ${sl.monthShort}` : sl.day));
       }
     }
 
-    // Strict Single-Page A4 Landscape Auto-Fit Print for Attendance Sheet (Never spills onto 2 pages!)
+    // Strict Single-Page A4 Landscape Auto-Fit Print for Attendance Sheet (Strictly 1 Copy, Never Repeats!)
     function printAttendancePDF() {
-      const area = document.getElementById('attendance-print-area');
-      const sheet = document.getElementById('attendance-a4-sheet');
-      if (!area) return;
-
-      document.body.classList.remove('print-mode-invoice', 'print-mode-payment', 'print-mode-guarddoc', 'print-mode-reqletter', 'print-mode-summary', 'print-mode-payslip', 'print-mode-advance');
-      document.documentElement.classList.add('print-mode-attendance');
-      document.body.classList.add('print-mode-attendance');
-
-      // Dynamically enforce A4 Landscape @page for Attendance so all 31 days + signatures fit cleanly on 1 single page
-      let dynStyle = document.getElementById('ncss-dynamic-page-size');
-      if (!dynStyle) {
-        dynStyle = document.createElement('style');
-        dynStyle.id = 'ncss-dynamic-page-size';
-        document.head.appendChild(dynStyle);
-      }
-      dynStyle.textContent = '@media print { @page { size: A4 landscape; margin: 5mm; } }';
-
-      const prevStyle = area.getAttribute('style') || '';
-      const tableWrap = sheet ? sheet.querySelector('.overflow-x-auto') : null;
-      const prevWrapOverflow = tableWrap ? tableWrap.style.overflow : '';
-      if (tableWrap) tableWrap.style.overflow = 'visible';
-
-      // Measure natural unclipped width & height of the full attendance table
-      area.style.padding = '0px';
-      area.style.transform = '';
-      area.style.maxWidth = 'none';
-      area.style.width = '1120px';
-
-      const naturalW = Math.max(1120, (sheet ? sheet.scrollWidth : area.scrollWidth) + 4);
-      area.style.width = `${naturalW}px`;
-      const naturalH = (sheet ? sheet.scrollHeight : area.scrollHeight) || 0;
-
-      // Safe A4 landscape printable box at 96dpi (287mm x 200mm ≈ 1084px x 755px -> safe target 1055px x 725px)
-      const targetW = 1055;
-      const targetH = 725;
-      const scaleX = targetW / naturalW;
-      const scaleY = naturalH > 0 ? (targetH / naturalH) : 1;
-      const scale = Math.max(0.45, Math.min(1, scaleX, scaleY));
-
-      area.style.transformOrigin = 'top left';
-      area.style.transform = `scale(${scale.toFixed(4)})`;
-
-      let cleaned = false;
-      const cleanup = () => {
-        if (cleaned) return;
-        cleaned = true;
-        window.removeEventListener('afterprint', cleanup);
-        if (prevStyle) area.setAttribute('style', prevStyle);
-        else area.removeAttribute('style');
-        if (tableWrap) tableWrap.style.overflow = prevWrapOverflow;
-        document.documentElement.classList.remove('print-mode-attendance');
-        document.body.classList.remove('print-mode-attendance');
-        const st = document.getElementById('ncss-dynamic-page-size');
-        if (st) st.remove();
-      };
-      window.addEventListener('afterprint', cleanup);
-
-      setTimeout(() => {
-        window.print();
-        setTimeout(cleanup, 1200);
-      }, 90);
+      const sheetEl = document.getElementById('attendance-a4-sheet') || document.getElementById('attendance-print-area');
+      if (!sheetEl) return;
+      const sheet = state.sheets.find(s => s.siteId === selectedSiteId && s.month === selectedMonth);
+      const site = state.sites.find(s => s.id === (sheet?.siteId || selectedSiteId));
+      const docTitle = `NCSS_Attendance_${site?.name || 'Site'}_${sheet?.month || ymString(getTodayDate())}`;
+      ncssPrintElementOnce(sheetEl, {
+        orientation: 'landscape',
+        margin: '5mm',
+        singlePageA4: true,
+        naturalMinW: 1120,
+        grayscale: Boolean(lastAttendanceModalMarks?.grayscale),
+        docTitle
+      });
     }
 
     // =========================================================================
@@ -7873,53 +7832,19 @@ ${sl.monthShort}` : sl.day));
       }
     }
 
-    // Dynamic A4 Single-Page Auto-Fit Print (Prevents page-2 spillover & signature cutoff!)
+    // Dynamic A4 Single-Page Auto-Fit Print (Strictly 1 Copy, Never Repeats!)
     function triggerSinglePageA4InvoicePrint(afterResetCb = null) {
-      const area = document.getElementById('invoice-print-area');
-      const sheet = document.getElementById('invoice-a4-sheet');
-      if (!area) return;
-
-      document.body.classList.remove('print-mode-attendance', 'print-mode-payment', 'print-mode-guarddoc', 'print-mode-reqletter');
-      document.body.classList.add('print-mode-invoice');
-
-      // Measure natural height at A4 printable width (196mm ≈ 740px)
-      const prevStyle = area.getAttribute('style') || '';
-      area.style.width = '740px';
-      area.style.maxWidth = '740px';
-      area.style.padding = '0px';
-      area.style.transform = '';
-
-      const naturalH = (sheet ? sheet.scrollHeight : area.scrollHeight) || 0;
-      const maxSingleA4Height = 1015; // Safe A4 portrait height with generous bottom margin so signatures never cut
-      if (naturalH > maxSingleA4Height) {
-        const ratio = Math.max(0.62, Math.min(0.99, (maxSingleA4Height - 10) / naturalH));
-        area.style.transformOrigin = 'top left';
-        area.style.transform = `scale(${ratio.toFixed(4)})`;
-        area.style.width = `${Math.round(740 / ratio)}px`;
-        area.style.maxWidth = `${Math.round(740 / ratio)}px`;
-      } else {
-        area.style.transform = '';
-      }
-
-      const cleanup = () => {
-        area.setAttribute('style', prevStyle);
-        document.body.classList.remove('print-mode-invoice');
-        if (typeof afterResetCb === 'function') afterResetCb();
-      };
-
-      let cleaned = false;
-      const onAfterPrint = () => {
-        if (cleaned) return;
-        cleaned = true;
-        window.removeEventListener('afterprint', onAfterPrint);
-        cleanup();
-      };
-      window.addEventListener('afterprint', onAfterPrint);
-
-      setTimeout(() => {
-        window.print();
-        setTimeout(onAfterPrint, 900);
-      }, 80);
+      const sheetEl = document.getElementById('invoice-a4-sheet') || document.getElementById('invoice-print-area');
+      if (!sheetEl) return;
+      const billNo = document.getElementById('inv-ed-billno')?.value || 'Invoice';
+      ncssPrintElementOnce(sheetEl, {
+        orientation: 'portrait',
+        margin: '6mm',
+        singlePageA4: true,
+        naturalMinW: 740,
+        docTitle: `NCSS_Invoice_${billNo}`,
+        afterResetCb
+      });
     }
 
     function buildSmartNewInvoicePayload(siteId, month, sheetOverride = null) {
@@ -8455,7 +8380,7 @@ ${sl.monthShort}` : sl.day));
           taxRowsHtml += `
             <tr>
               <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px]">CGST @ ${inv.cgstRate}%</td>
-              <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmt2(t.cgstAmt)}</td>
+              <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.cgstAmt)}</td>
               <td class="px-2 py-1"></td>
             </tr>`;
         }
@@ -8464,7 +8389,7 @@ ${sl.monthShort}` : sl.day));
           taxRowsHtml += `
             <tr>
               <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px]">SGST @ ${inv.sgstRate}%</td>
-              <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmt2(t.sgstAmt)}</td>
+              <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.sgstAmt)}</td>
               <td class="px-2 py-1"></td>
             </tr>`;
         }
@@ -8473,7 +8398,7 @@ ${sl.monthShort}` : sl.day));
           taxRowsHtml += `
             <tr>
               <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px]">IGST @ ${inv.igstRate}%</td>
-              <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmt2(t.igstAmt)}</td>
+              <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.igstAmt)}</td>
               <td class="px-2 py-1"></td>
             </tr>`;
         }
@@ -8505,8 +8430,8 @@ ${sl.monthShort}` : sl.day));
           if (inv.cgstOn) activeTaxLabels.push('CGST');
           if (inv.sgstOn) activeTaxLabels.push('SGST');
         }
-        const ssWpdDisplay = t.ssPerDay > 0 ? Math.round(t.ssPerDay).toLocaleString('en-IN') : '0';
-        const sgWpdDisplay = t.sgPerDay > 0 ? Math.round(t.sgPerDay).toLocaleString('en-IN') : '0';
+        const ssWpdDisplay = t.ssPerDay > 0 ? ncssRoundHalfDown(t.ssPerDay).toLocaleString('en-IN') : '0';
+        const sgWpdDisplay = t.sgPerDay > 0 ? ncssRoundHalfDown(t.sgPerDay).toLocaleString('en-IN') : '0';
 
         // Build Tally right-side GST rows cleanly matching the uploaded format
         const tallyTaxRows = [];
@@ -8534,7 +8459,7 @@ ${sl.monthShort}` : sl.day));
                   <td class="px-1.5 py-1.5 text-center font-semibold">${idx === 0 ? 'GST' : ''}</td>
                   <td class="px-1.5 py-1.5 text-center font-mono">${idx === 0 ? (inv.igstOn && !inv.cgstOn && !inv.sgstOn ? (inv.igstRate + '%') : '0') : ''}</td>
                   <td class="px-1.5 py-1.5 text-center font-semibold whitespace-nowrap">${tx.label} &nbsp; ${tx.rate}%</td>
-                  <td class="px-2 py-1.5 text-right font-mono font-bold">${fmt2(tx.amt)}</td>
+                  <td class="px-2 py-1.5 text-right font-mono font-bold">${fmtRound0(tx.amt)}</td>
                 </tr>`);
             });
           }
@@ -8700,8 +8625,8 @@ ${sl.monthShort}` : sl.day));
                   <td class="px-1.5 py-1.5 text-center font-mono font-semibold">${inv.ssPersons}</td>
                   <td class="px-1.5 py-1.5 text-center font-mono font-semibold">${inv.ssDays}</td>
                   <td class="px-1.5 py-1.5 text-center font-mono">${ssWpdDisplay}</td>
-                  <td class="px-1.5 py-1.5 text-center font-mono font-semibold">${Number(inv.ssWage || 0).toLocaleString('en-IN')}</td>
-                  <td class="px-2 py-1.5 text-right font-mono font-bold">${fmt2(t.ssTotal)}</td>
+                  <td class="px-1.5 py-1.5 text-center font-mono font-semibold">${ncssRoundHalfDown(inv.ssWage || 0).toLocaleString('en-IN')}</td>
+                  <td class="px-2 py-1.5 text-right font-mono font-bold">${fmtRound0(t.ssTotal)}</td>
                 </tr>
 
                 <!-- Row 2: S/G -->
@@ -8713,8 +8638,8 @@ ${sl.monthShort}` : sl.day));
                   <td class="px-1.5 py-1.5 text-center font-mono font-semibold">${inv.sgPersons}</td>
                   <td class="px-1.5 py-1.5 text-center font-mono font-semibold">${inv.sgDays}</td>
                   <td class="px-1.5 py-1.5 text-center font-mono">${sgWpdDisplay}</td>
-                  <td class="px-1.5 py-1.5 text-center font-mono font-semibold">${Number(inv.sgWage || 0).toLocaleString('en-IN')}</td>
-                  <td class="px-2 py-1.5 text-right font-mono font-bold">${fmt2(t.sgTotal)}</td>
+                  <td class="px-1.5 py-1.5 text-center font-mono font-semibold">${ncssRoundHalfDown(inv.sgWage || 0).toLocaleString('en-IN')}</td>
+                  <td class="px-2 py-1.5 text-right font-mono font-bold">${fmtRound0(t.sgTotal)}</td>
                 </tr>
 
                 <!-- Row 3: Total & GROSS AMT -->
@@ -8723,7 +8648,7 @@ ${sl.monthShort}` : sl.day));
                   <td class="px-1.5 py-1.5 text-center font-mono">${totalPersons}</td>
                   <td class="px-1.5 py-1.5 text-center font-mono">${totalDays}</td>
                   <td colspan="2" class="px-1.5 py-1.5 text-center uppercase">GROSS AMT</td>
-                  <td class="px-2 py-1.5 text-right font-mono">${fmt2(t.subTotal)}</td>
+                  <td class="px-2 py-1.5 text-right font-mono">${fmtRound0(t.subTotal)}</td>
                 </tr>
 
                 <!-- Row 4: SERVICE CHARGES -->
@@ -8732,7 +8657,7 @@ ${sl.monthShort}` : sl.day));
                   <td class="px-1.5 py-1.5"></td>
                   <td class="px-1.5 py-1.5"></td>
                   <td colspan="2" class="px-1.5 py-1.5 text-center font-bold uppercase text-[9.5px]">SERVICE CHARGES ${inv.servicePct}%</td>
-                  <td class="px-2 py-1.5 text-right font-mono font-semibold">${fmt2(t.serviceAmt)}</td>
+                  <td class="px-2 py-1.5 text-right font-mono font-semibold">${fmtRound0(t.serviceAmt)}</td>
                 </tr>
 
                 <!-- Row 5: TOTAL GR -->
@@ -8741,7 +8666,7 @@ ${sl.monthShort}` : sl.day));
                   <td class="px-1.5 py-1.5"></td>
                   <td class="px-1.5 py-1.5"></td>
                   <td colspan="2" class="px-1.5 py-1.5 text-center uppercase">TOTAL GR</td>
-                  <td class="px-2 py-1.5 text-right font-mono">${fmt2(t.taxableTotal)}</td>
+                  <td class="px-2 py-1.5 text-right font-mono">${fmtRound0(t.taxableTotal)}</td>
                 </tr>
 
                 <!-- GST / CGST / SGST / IGST Rows -->
@@ -8951,9 +8876,9 @@ ${sl.monthShort}` : sl.day));
                 <td class="px-2 py-2 font-mono text-slate-900">${inv.ssPersons}</td>
                 <td class="px-2 py-2 ${isGray ? 'bg-slate-100 text-slate-950' : 'bg-purple-50/70 text-purple-950'} leading-tight"><div>S/S</div>${inv.ssShift ? `<div class="text-[8.5px] font-semibold ${isGray ? 'text-slate-600' : 'text-purple-700'} mt-0.5">${escapeHtml(inv.ssShift)}</div>` : ''}</td>
                 <td class="px-2 py-2 font-mono">${inv.ssDays}</td>
-                <td class="px-2 py-2 font-mono text-slate-700">${fmt2(t.ssPerDay)}</td>
-                <td class="px-2 py-2 font-mono text-slate-800">${fmt2(inv.ssWage)}</td>
-                <td class="px-2 py-2 font-mono text-right pr-2.5 text-slate-900">${fmt2(t.ssTotal)}</td>
+                <td class="px-2 py-2 font-mono text-slate-700">${fmtRound0(t.ssPerDay)}</td>
+                <td class="px-2 py-2 font-mono text-slate-800">${fmtRound0(inv.ssWage)}</td>
+                <td class="px-2 py-2 font-mono text-right pr-2.5 text-slate-900">${fmtRound0(t.ssTotal)}</td>
                 <td class="px-2 py-2 text-[9.5px] font-normal text-slate-600">${escapeHtml(inv.ssRemarks || '')}</td>
               </tr>
 
@@ -8962,9 +8887,9 @@ ${sl.monthShort}` : sl.day));
                 <td class="px-2 py-2 font-mono text-slate-900">${inv.sgPersons}</td>
                 <td class="px-2 py-2 ${isGray ? 'bg-slate-50 text-slate-950' : 'bg-blue-50/70 text-blue-950'} leading-tight"><div>S/G</div>${inv.sgShift ? `<div class="text-[8.5px] font-semibold ${isGray ? 'text-slate-600' : 'text-blue-700'} mt-0.5">${escapeHtml(inv.sgShift)}</div>` : ''}</td>
                 <td class="px-2 py-2 font-mono">${inv.sgDays}</td>
-                <td class="px-2 py-2 font-mono text-slate-700">${fmt2(t.sgPerDay)}</td>
-                <td class="px-2 py-2 font-mono text-slate-800">${fmt2(inv.sgWage)}</td>
-                <td class="px-2 py-2 font-mono text-right pr-2.5 text-slate-900">${fmt2(t.sgTotal)}</td>
+                <td class="px-2 py-2 font-mono text-slate-700">${fmtRound0(t.sgPerDay)}</td>
+                <td class="px-2 py-2 font-mono text-slate-800">${fmtRound0(inv.sgWage)}</td>
+                <td class="px-2 py-2 font-mono text-right pr-2.5 text-slate-900">${fmtRound0(t.sgTotal)}</td>
                 <td class="px-2 py-2 text-[9.5px] font-normal text-slate-600">${escapeHtml(inv.sgRemarks || '')}</td>
               </tr>
 
@@ -8983,7 +8908,7 @@ ${sl.monthShort}` : sl.day));
               <tr class="text-[11px] font-extrabold ${isGray ? 'bg-slate-100' : 'bg-amber-50/90'}">
                 <td colspan="3" class="px-3 py-1.5 text-center uppercase tracking-wider ${isGray ? 'text-slate-950' : 'text-amber-950'}">SUB-TOTAL</td>
                 <td colspan="2" class="px-3 py-1.5"></td>
-                <td class="px-2.5 py-1.5 font-mono text-right text-slate-900">${fmt2(t.subTotal)}</td>
+                <td class="px-2.5 py-1.5 font-mono text-right text-slate-900">${fmtRound0(t.subTotal)}</td>
                 <td class="px-2 py-1.5"></td>
               </tr>
 
@@ -9009,17 +8934,17 @@ ${sl.monthShort}` : sl.day));
                   </div>`}
                 </td>
                 <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-700">TOTAL</td>
-                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmt2(t.subTotal)}</td>
+                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.subTotal)}</td>
                 <td class="px-2 py-1"></td>
               </tr>
               <tr>
                 <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-700">SERVICE CHARGE @ ${inv.servicePct}%</td>
-                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmt2(t.serviceAmt)}</td>
+                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.serviceAmt)}</td>
                 <td class="px-2 py-1"></td>
               </tr>
               <tr>
                 <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] bg-slate-50 text-slate-800">TAXABLE TOTAL</td>
-                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px] bg-slate-50">${fmt2(t.taxableTotal)}</td>
+                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px] bg-slate-50">${fmtRound0(t.taxableTotal)}</td>
                 <td class="px-2 py-1 bg-slate-50"></td>
               </tr>
 
@@ -9027,17 +8952,17 @@ ${sl.monthShort}` : sl.day));
 
               <tr>
                 <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] bg-slate-50 text-slate-800">TOTAL</td>
-                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px] bg-slate-50">${fmt2(t.preRoundTotal)}</td>
+                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px] bg-slate-50">${fmtRound0(t.preRoundTotal)}</td>
                 <td class="px-2 py-1 bg-slate-50"></td>
               </tr>
               <tr>
                 <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-600">ROUND OFF</td>
-                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmt2(t.roundOff)}</td>
+                <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmtRound0(t.roundOff)}</td>
                 <td class="px-2 py-1"></td>
               </tr>
               <tr class="${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-white'}">
                 <td colspan="2" class="px-2.5 py-2 font-display text-sm font-bold text-center tracking-widest ${isGray ? 'text-slate-950' : 'text-[#F5B82E]'}">GRAND TOTAL</td>
-                <td class="px-2.5 py-2 font-mono font-extrabold text-right text-sm ${isGray ? 'text-slate-950' : 'text-[#F5B82E]'}">₹${fmt2(t.grandTotal)}</td>
+                <td class="px-2.5 py-2 font-mono font-extrabold text-right text-sm ${isGray ? 'text-slate-950' : 'text-[#F5B82E]'}">₹${fmtRound0(t.grandTotal)}</td>
                 <td class="px-2 py-2"></td>
               </tr>
 
@@ -9676,6 +9601,9 @@ ${sl.monthShort}` : sl.day));
     }
 
     async function exportSitePnlExcel() {
+      if (__ncssActiveExports.has('site_pnl_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('site_pnl_excel');
+      setTimeout(() => __ncssActiveExports.delete('site_pnl_excel'), 3000);
       if (typeof ExcelJS === 'undefined') { showToast('ExcelJS not loaded.', 'error'); return; }
       const pKey = getSitePnlPeriodKey();
       const periodMeta = getSummaryPeriodMeta(pKey);
@@ -9759,13 +9687,9 @@ ${sl.monthShort}` : sl.day));
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_Site_PnL_${isSingleSite ? (siteObj?.name || 'Site').replace(/[^a-zA-Z0-9]/g, '_') : 'All_Sites'}_${periodMeta.fileTag}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Site Profit & Money Left Excel downloaded!', 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_Site_PnL_${isSingleSite ? (siteObj?.name || 'Site').replace(/[^a-zA-Z0-9]/g, '_') : 'All_Sites'}_${periodMeta.fileTag}.xlsx`)) {
+        showToast('Site Profit & Money Left Excel downloaded!', 'success');
+      }
     }
 
     function renderSitePnlViewHTML() {
@@ -12120,14 +12044,14 @@ ${sl.monthShort}` : sl.day));
     }
 
     function printSitePayLetterheadPDF() {
-      document.documentElement.classList.add('print-mode-sitepay-lh');
-      document.body.classList.remove('print-mode-invoice', 'print-mode-attendance', 'print-mode-payment', 'print-mode-guarddoc', 'print-mode-reqletter', 'print-mode-summary');
-      document.body.classList.add('print-mode-sitepay-lh');
-      window.print();
-      setTimeout(() => {
-        document.documentElement.classList.remove('print-mode-sitepay-lh');
-        document.body.classList.remove('print-mode-sitepay-lh');
-      }, 600);
+      const el = document.getElementById('sitepay-letterhead-print-area');
+      const site = spLhState.siteId === 'ALL' ? null : (state.sites || []).find(s => s.id === spLhState.siteId);
+      const tag = site ? site.name : 'All_Sites';
+      ncssPrintElementOnce(el, {
+        orientation: 'portrait',
+        margin: '6mm',
+        docTitle: `NCSS_Payment_Summary_Letterhead_${tag}_${spLhState.month === 'ALL' ? 'All_Months' : spLhState.month}`
+      });
     }
 
     async function downloadSitePayLetterheadJPG() {
@@ -12139,6 +12063,9 @@ ${sl.monthShort}` : sl.day));
     }
 
     async function exportSitePaymentsExcel() {
+      if (__ncssActiveExports.has('site_pay_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('site_pay_excel');
+      setTimeout(() => __ncssActiveExports.delete('site_pay_excel'), 3000);
       if (typeof ExcelJS === 'undefined') { showToast('ExcelJS not loaded.', 'error'); return; }
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet('Site Payment Tracker');
@@ -12194,13 +12121,9 @@ ${sl.monthShort}` : sl.day));
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_Site_Payment_Tracker_${getTodayDate().toLocaleDateString('en-CA')}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Site Payment Tracker Excel (with TDS breakdown) downloaded!', 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_Site_Payment_Tracker_${getTodayDate().toLocaleDateString('en-CA')}.xlsx`)) {
+        showToast('Site Payment Tracker Excel (with TDS breakdown) downloaded!', 'success');
+      }
     }
 
     // =========================================================================
@@ -13294,10 +13217,12 @@ ${sl.monthShort}` : sl.day));
     }
 
     function printSummaryExportPDF() {
-      document.body.classList.remove('print-mode-invoice', 'print-mode-attendance', 'print-mode-payment', 'print-mode-guarddoc', 'print-mode-reqletter');
-      document.body.classList.add('print-mode-summary');
-      window.print();
-      setTimeout(() => document.body.classList.remove('print-mode-summary'), 500);
+      const el = document.getElementById('summary-export-sheet') || document.getElementById('summary-print-area');
+      ncssPrintElementOnce(el, {
+        orientation: 'portrait',
+        margin: '6mm',
+        docTitle: `NCSS_Summary_${activeSummaryExportCategory || 'All'}`
+      });
     }
 
     async function downloadSummaryExportJPG() {
@@ -13308,6 +13233,9 @@ ${sl.monthShort}` : sl.day));
     }
 
     async function exportAllSiteSummaryExcel() {
+      if (__ncssActiveExports.has('all_sum_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('all_sum_excel');
+      setTimeout(() => __ncssActiveExports.delete('all_sum_excel'), 3000);
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet('All Site Summary');
       ws.mergeCells('A1:J1');
@@ -13362,13 +13290,9 @@ ${sl.monthShort}` : sl.day));
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_All_Site_Summary_${activeMeta.fileTag}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Styled All-Site Summary Excel downloaded!', 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_All_Site_Summary_${activeMeta.fileTag}.xlsx`)) {
+        showToast('Styled All-Site Summary Excel downloaded!', 'success');
+      }
     }
 
     // =========================================================================
@@ -15088,10 +15012,14 @@ Click OK to remove this site permanently.`)) return;
     }
 
     function printGuardPayslipPDF() {
-      document.body.classList.remove('print-mode-invoice', 'print-mode-attendance', 'print-mode-payment', 'print-mode-guarddoc', 'print-mode-reqletter', 'print-mode-summary');
-      document.body.classList.add('print-mode-payslip');
-      window.print();
-      setTimeout(() => document.body.classList.remove('print-mode-payslip'), 500);
+      const el = document.getElementById('guard-payslip-print-area');
+      ncssPrintElementOnce(el, {
+        orientation: 'portrait',
+        margin: '6mm',
+        singlePageA4: true,
+        naturalMinW: 740,
+        docTitle: `NCSS_PaySlip_${activePayModalCtx?.guardName || 'Guard'}_${activePayModalCtx?.month || paySelectedMonth}`
+      });
     }
 
     async function downloadGuardPayslipJPG() {
@@ -15145,13 +15073,9 @@ Click OK to remove this site permanently.`)) return;
       const csvText = [headers.map(escCsv).join(','), ...bankRows.map(r => r.map(escCsv).join(','))].join('\n');
 
       const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_SBI_Saral_Bulk_Salary_${month}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`SBI Bank Bulk CSV downloaded (${bankRows.length} staff${skippedNoBank ? `, ${skippedNoBank} skipped without Bank A/C` : ''})! Upload inside SBI YONO Business / Corporate.`, 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_SBI_Saral_Bulk_Salary_${month}.csv`)) {
+        showToast(`SBI Bank Bulk CSV downloaded (${bankRows.length} staff${skippedNoBank ? `, ${skippedNoBank} skipped without Bank A/C` : ''})! Upload inside SBI YONO Business / Corporate.`, 'success');
+      }
     }
 
     function togglePaymentRowPaid(psId, pk) {
@@ -15824,10 +15748,13 @@ Click OK to remove this site permanently.`)) return;
     }
 
     function printAdvancePDF() {
-      document.body.classList.remove('print-mode-invoice', 'print-mode-attendance', 'print-mode-payment', 'print-mode-guarddoc', 'print-mode-reqletter', 'print-mode-summary', 'print-mode-payslip');
-      document.body.classList.add('print-mode-advance');
-      window.print();
-      setTimeout(() => document.body.classList.remove('print-mode-advance'), 500);
+      const el = document.getElementById('advance-export-sheet') || document.getElementById('advance-print-area');
+      const ds = getAdvanceDownloadDataset();
+      ncssPrintElementOnce(el, {
+        orientation: 'portrait',
+        margin: '6mm',
+        docTitle: `NCSS_Advance_Sheet_${ds.ym === 'ALL' ? 'AllMonths' : ds.ym}_${ds.siteLabel}`
+      });
     }
 
     async function downloadAdvanceModalJPG() {
@@ -15838,6 +15765,9 @@ Click OK to remove this site permanently.`)) return;
     }
 
     async function exportAdvanceSheetExcelFromModal() {
+      if (__ncssActiveExports.has('adv_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('adv_excel');
+      setTimeout(() => __ncssActiveExports.delete('adv_excel'), 3000);
       if (typeof ExcelJS === 'undefined') { showToast('ExcelJS not loaded.', 'error'); return; }
       const ds = getAdvanceDownloadDataset();
       const wb = new ExcelJS.Workbook();
@@ -15888,13 +15818,9 @@ Click OK to remove this site permanently.`)) return;
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_Advance_Sheet_${ds.ym === 'ALL' ? 'AllMonths' : ds.ym}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`Advance Sheet Excel downloaded for ${ds.periodLabel}!`, 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_Advance_Sheet_${ds.ym === 'ALL' ? 'AllMonths' : ds.ym}.xlsx`)) {
+        showToast(`Advance Sheet Excel downloaded for ${ds.periodLabel}!`, 'success');
+      }
     }
 
     function deleteAdvance(advId) {
@@ -16911,6 +16837,9 @@ Click OK to remove this site permanently.`)) return;
     }
 
     async function exportPaymentSheetExcel(siteId, month, marksArg = false, legacySig = false) {
+      if (__ncssActiveExports.has('pay_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('pay_excel');
+      setTimeout(() => __ncssActiveExports.delete('pay_excel'), 3000);
       const m = normalizeMarks(marksArg, legacySig);
       if (typeof ExcelJS === 'undefined') { showToast('ExcelJS not loaded.', 'error'); return; }
       const rows = gatherPaymentExportRows(siteId, month);
@@ -17067,13 +16996,9 @@ Click OK to remove this site permanently.`)) return;
       [5, 12, 24, 7, 10, 13, 12, 12, 9, 9, 12, 11, 10, 11, 10, 11, 14].forEach((w, i) => ws.getColumn(i + 1).width = w);
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_${site ? site.name.replace(/[^a-zA-Z0-9]/g,'_') : 'All_Sites'}_${month}_Payment_Sheet${(m.stamp || m.ceo || m.accountant) ? '_Stamped' : ''}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`Payment Sheet Excel downloaded ${describeMarkChoice(m)}!`, 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_${site ? site.name.replace(/[^a-zA-Z0-9]/g,'_') : 'All_Sites'}_${month}_Payment_Sheet${(m.stamp || m.ceo || m.accountant) ? '_Stamped' : ''}.xlsx`)) {
+        showToast(`Payment Sheet Excel downloaded ${describeMarkChoice(m)}!`, 'success');
+      }
     }
 
     function openPaymentPDFModal(siteId, month, marksArg = false, legacySig = false, autoJpg = false) {
@@ -17212,10 +17137,14 @@ Click OK to remove this site permanently.`)) return;
     }
 
     function printPaymentPDF() {
-      document.body.classList.remove('print-mode-invoice', 'print-mode-attendance');
-      document.body.classList.add('print-mode-payment');
-      window.print();
-      setTimeout(() => document.body.classList.remove('print-mode-payment'), 500);
+      const el = document.querySelector('#payment-print-area > div') || document.getElementById('payment-print-area');
+      const site = paySelectedSite === 'ALL' ? null : state.sites.find(s => s.id === paySelectedSite);
+      ncssPrintElementOnce(el, {
+        orientation: 'landscape',
+        margin: '5mm',
+        grayscale: Boolean(lastPaymentModalMarks?.grayscale),
+        docTitle: `NCSS_PaymentSheet_${site ? site.name : 'All_Sites'}_${paySelectedMonth}`
+      });
     }
 
 
@@ -18342,10 +18271,11 @@ Click OK to remove this site permanently.`)) return;
     }
 
     function computeQuoteColDynamic(dailyStr, qItems, qSet) {
-      const daily = parseFloat(dailyStr);
-      if (!daily || isNaN(daily) || daily <= 0) return null;
+      const dailyRaw = parseFloat(dailyStr);
+      if (!dailyRaw || isNaN(dailyRaw) || dailyRaw <= 0) return null;
+      const daily = ncssRoundHalfDown(dailyRaw);
       const workDays = Math.max(1, Number(qSet?.workDays) || 26);
-      const gross = daily * workDays;
+      const gross = ncssRoundHalfDown(daily * workDays);
       const itemValues = {};
 
       let sumBC = 0;
@@ -18357,11 +18287,12 @@ Click OK to remove this site permanently.`)) return;
         else if (it.mode === 'pct_fixed_base') val = (Number(it.baseAmount) || 0) * (rate / 100);
         else if (it.mode === 'fixed') val = rate;
         else val = gross * (rate / 100);
-        itemValues[it.id] = val;
-        sumBC += val;
+        const roundedVal = ncssRoundHalfDown(val);
+        itemValues[it.id] = roundedVal;
+        sumBC += roundedVal;
       });
 
-      const sumD = gross + sumBC;
+      const sumD = ncssRoundHalfDown(gross + sumBC);
 
       let sumE = 0;
       (qItems || []).forEach(it => {
@@ -18373,11 +18304,12 @@ Click OK to remove this site permanently.`)) return;
         else if (it.mode === 'pct_fixed_base') val = (Number(it.baseAmount) || 0) * (rate / 100);
         else if (it.mode === 'fixed') val = rate;
         else val = sumD * (rate / 100);
-        itemValues[it.id] = val;
-        sumE += val;
+        const roundedVal = ncssRoundHalfDown(val);
+        itemValues[it.id] = roundedVal;
+        sumE += roundedVal;
       });
 
-      const subF = sumD + sumE;
+      const subF = ncssRoundHalfDown(sumD + sumE);
 
       let sumG = 0;
       (qItems || []).forEach(it => {
@@ -18390,18 +18322,29 @@ Click OK to remove this site permanently.`)) return;
         else if (it.mode === 'pct_fixed_base') val = (Number(it.baseAmount) || 0) * (rate / 100);
         else if (it.mode === 'fixed') val = rate;
         else val = subF * (rate / 100);
-        itemValues[it.id] = val;
-        sumG += val;
+        const roundedVal = ncssRoundHalfDown(val);
+        itemValues[it.id] = roundedVal;
+        sumG += roundedVal;
       });
 
-      const grandH = Math.round(subF + sumG);
+      const grandH = ncssRoundHalfDown(subF + sumG);
       return { daily, workDays, gross, itemValues, sumD, subF, grandH };
     }
 
     function formatQuoteItemPctBadge(it) {
       const r = Number(it.rate) || 0;
-      if (it.mode === 'fixed') return `₹${r.toLocaleString('en-IN')}`;
+      if (it.mode === 'fixed') return `₹${ncssRoundHalfDown(r).toLocaleString('en-IN')}`;
       return `${Number.isInteger(r) ? r.toFixed(2) : r}%`;
+    }
+
+    function formatReqRateValue(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      const cleaned = s.replace(/,/g, '');
+      if (/^-?\d+(\.\d+)?$/.test(cleaned)) {
+        return ncssRoundHalfDown(parseFloat(cleaned)).toLocaleString('en-IN');
+      }
+      return s;
     }
 
     function renderReqLetterPreview(marksOverride = null, legacySigOverride = null) {
@@ -18608,9 +18551,9 @@ Click OK to remove this site permanently.`)) return;
           rateRowsHtml += `
             <tr>
               <td class="border border-slate-500 px-2.5 py-1.5 font-semibold">${L ? escapeHtml(L.leftLabel) : ''}</td>
-              <td class="border border-slate-500 px-2.5 py-1.5 font-mono text-right font-bold">${L ? (L.leftVal ? 'Rs. ' + escapeHtml(L.leftVal) + '/-' : 'Rs. ________/-') : ''}</td>
+              <td class="border border-slate-500 px-2.5 py-1.5 font-mono text-right font-bold">${L ? (L.leftVal ? 'Rs. ' + escapeHtml(formatReqRateValue(L.leftVal)) + '/-' : 'Rs. ________/-') : ''}</td>
               <td class="border border-slate-500 px-2.5 py-1.5 font-semibold">${R ? escapeHtml(R.rightLabel) : ''}</td>
-              <td class="border border-slate-500 px-2.5 py-1.5 font-mono text-right font-bold">${R ? (R.rightVal ? 'Rs. ' + escapeHtml(R.rightVal) + '/-' : 'Rs. ________/-') : ''}</td>
+              <td class="border border-slate-500 px-2.5 py-1.5 font-mono text-right font-bold">${R ? (R.rightVal ? 'Rs. ' + escapeHtml(formatReqRateValue(R.rightVal)) + '/-' : 'Rs. ________/-') : ''}</td>
             </tr>`;
         }
 
@@ -18737,12 +18680,12 @@ Click OK to remove this site permanently.`)) return;
         const computedCols = colsToShow.map(col => computeQuoteColDynamic(col.daily, qItems, qSet));
 
         const cellVal = (c, fn) => c ? fn(c) : '';
-        const qRow = (sl, label, pct, fn, rowCls = '') => `
+        const qRow = (sl, label, pct, fn, rowCls = '', cellTextCls = '') => `
           <tr class="${rowCls}">
-            <td class="border border-slate-500 px-1.5 py-1.5 text-center font-bold">${escapeHtml(sl)}</td>
-            <td class="border border-slate-500 px-2 py-1.5 ${rowCls ? 'font-bold' : ''}">${escapeHtml(label)}</td>
-            <td class="border border-slate-500 px-1.5 py-1.5 text-center font-mono whitespace-nowrap">${escapeHtml(pct)}</td>
-            ${computedCols.map(c => `<td class="border border-slate-500 px-1.5 py-1.5 text-right font-mono ${rowCls ? 'font-bold' : ''}">${cellVal(c, fn)}</td>`).join('')}
+            <td class="border border-slate-500 px-1.5 py-1.5 text-center font-bold ${cellTextCls}">${escapeHtml(sl)}</td>
+            <td class="border border-slate-500 px-2 py-1.5 ${rowCls ? 'font-bold' : ''} ${cellTextCls}">${escapeHtml(label)}</td>
+            <td class="border border-slate-500 px-1.5 py-1.5 text-center font-mono whitespace-nowrap ${cellTextCls}">${escapeHtml(pct)}</td>
+            ${computedCols.map(c => `<td class="border border-slate-500 px-1.5 py-1.5 text-right font-mono ${rowCls ? 'font-bold' : ''} ${cellTextCls}">${cellVal(c, fn)}</td>`).join('')}
           </tr>`;
 
         const enabledB = qItems.filter(it => it.enabled && it.group === 'B');
@@ -18752,34 +18695,34 @@ Click OK to remove this site permanently.`)) return;
 
         let quoteBodyRows = '';
         if (qSet.showDailyRow) {
-          quoteBodyRows += qRow('A', qSet.dailyLabel || 'Basic Wages plus VDA (Per Day)', 'Daily', c => fmt2(c.daily));
+          quoteBodyRows += qRow('A', qSet.dailyLabel || 'Basic Wages plus VDA (Per Day)', 'Daily', c => fmtRound0(c.daily));
         }
         if (qSet.showGrossRow) {
-          quoteBodyRows += qRow(qSet.showDailyRow ? '' : 'A', qSet.grossLabel || `Gross Wages for ${qSet.workDays || 26} Days`, `${qSet.workDays || 26}d`, c => fmt2(c.gross), 'bg-slate-100');
+          quoteBodyRows += qRow(qSet.showDailyRow ? '' : 'A', qSet.grossLabel || `Gross Wages for ${qSet.workDays || 26} Days`, `${qSet.workDays || 26}d`, c => fmtRound0(c.gross), 'bg-slate-100');
         }
         enabledB.forEach((it, idx) => {
-          quoteBodyRows += qRow(idx === 0 ? 'B' : '', it.label, formatQuoteItemPctBadge(it), c => fmt2(c.itemValues[it.id] || 0));
+          quoteBodyRows += qRow(idx === 0 ? 'B' : '', it.label, formatQuoteItemPctBadge(it), c => fmtRound0(c.itemValues[it.id] || 0));
         });
         enabledC.forEach((it, idx) => {
-          quoteBodyRows += qRow(idx === 0 ? 'C' : '', it.label, formatQuoteItemPctBadge(it), c => fmt2(c.itemValues[it.id] || 0));
+          quoteBodyRows += qRow(idx === 0 ? 'C' : '', it.label, formatQuoteItemPctBadge(it), c => fmtRound0(c.itemValues[it.id] || 0));
         });
         if (qSet.showSumDRow) {
           const dParts = ['A', ...(enabledB.length ? ['B'] : []), ...(enabledC.length ? ['C'] : [])].join(' + ');
-          quoteBodyRows += qRow('D', `Sum Total (${dParts})`, '', c => fmt2(c.sumD), 'bg-amber-50');
+          quoteBodyRows += qRow('D', `Sum Total (${dParts})`, '', c => fmtRound0(c.sumD), 'bg-amber-50');
         }
         enabledE.forEach((it, idx) => {
-          quoteBodyRows += qRow(idx === 0 ? 'E' : '', it.label, formatQuoteItemPctBadge(it), c => fmt2(c.itemValues[it.id] || 0));
+          quoteBodyRows += qRow(idx === 0 ? 'E' : '', it.label, formatQuoteItemPctBadge(it), c => fmtRound0(c.itemValues[it.id] || 0));
         });
         if (qSet.showSubFRow && enabledE.length > 0) {
-          quoteBodyRows += qRow('F', 'Sub-Total (D + E)', '', c => fmt2(c.subF), 'bg-slate-100');
+          quoteBodyRows += qRow('F', 'Sub-Total (D + E)', '', c => fmtRound0(c.subF), 'bg-slate-100');
         }
         enabledG.forEach((it, idx) => {
-          quoteBodyRows += qRow(idx === 0 ? 'G' : '', it.label, formatQuoteItemPctBadge(it), c => fmt2(c.itemValues[it.id] || 0));
+          quoteBodyRows += qRow(idx === 0 ? 'G' : '', it.label, formatQuoteItemPctBadge(it), c => fmtRound0(c.itemValues[it.id] || 0), '', 'text-[8.5px] leading-tight');
         });
         if (qSet.showGrandHRow) {
           const baseTotalLetter = enabledE.length > 0 ? 'F' : 'D';
           const gSuffix = enabledG.length > 0 ? ` + G` : '';
-          quoteBodyRows += qRow('H', `GRAND TOTAL PER MONTH (${baseTotalLetter}${gSuffix})`, 'TOTAL', c => '₹' + c.grandH.toLocaleString('en-IN'), 'bg-[#0B1120] text-[#F5B82E]');
+          quoteBodyRows += qRow('H', `GRAND TOTAL PER MONTH (${baseTotalLetter}${gSuffix})`, 'TOTAL', c => '₹' + ncssRoundHalfDown(c.grandH).toLocaleString('en-IN'), 'bg-[#0B1120] text-[#F5B82E]');
         }
 
         pages.push(`
@@ -18918,7 +18861,7 @@ Click OK to remove this site permanently.`)) return;
           lines.push(`*2. SITE INVOICE / BILL SUMMARY*`);
           lines.push(`• Bill No.: ${inv.billNo} | Date: ${inv.date}`);
           lines.push(`• Type: ${inv.gstApplied ? 'GST Tax Invoice' : 'Non-GST Bill'} (${inv.approved ? 'Approved' : 'Draft'})`);
-          lines.push(`• Taxable Total: Rs. ${fmt2(t.taxableTotal)} | GST: Rs. ${fmt2(t.totalGst)}`);
+          lines.push(`• Taxable Total: Rs. ${fmtRound0(t.taxableTotal)} | GST: Rs. ${fmtRound0(t.totalGst)}`);
           lines.push(`• Grand Total Payable: Rs. ${t.grandTotal.toLocaleString('en-IN')}/-`);
           lines.push(``);
         } else {
@@ -21606,18 +21549,15 @@ ${site.city}` : (d.toAddress || ''),
         if (!proceed) return;
       }
       const blob = new Blob([res.text], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_EPF_ECR_${ecrSelectedMonth}.txt`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`Official EPFO ECR file (NCSS_EPF_ECR_${ecrSelectedMonth}.txt) downloaded (${res.lineCount} members)!`, 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_EPF_ECR_${ecrSelectedMonth}.txt`)) {
+        showToast(`Official EPFO ECR file (NCSS_EPF_ECR_${ecrSelectedMonth}.txt) downloaded (${res.lineCount} members)!`, 'success');
+      }
     }
 
     async function exportEcrExcel() {
+      if (__ncssActiveExports.has('ecr_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('ecr_excel');
+      setTimeout(() => __ncssActiveExports.delete('ecr_excel'), 3000);
       if (typeof ExcelJS === 'undefined') { showToast('ExcelJS failed to load.', 'error'); return; }
       const sheet = getOrCreateEcrSheet(ecrSelectedMonth, true);
       const mDays = Math.max(1, Number(sheet.monthDays) || daysInMonth(ecrSelectedMonth));
@@ -21731,13 +21671,9 @@ ${site.city}` : (d.toAddress || ''),
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_EPF_ECR_${ecrSelectedMonth}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`EPF ECR Excel (NCSS_EPF_ECR_${ecrSelectedMonth}.xlsx) downloaded!`, 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_EPF_ECR_${ecrSelectedMonth}.xlsx`)) {
+        showToast(`EPF ECR Excel (NCSS_EPF_ECR_${ecrSelectedMonth}.xlsx) downloaded!`, 'success');
+      }
     }
 
     function renderEcrGeneratorPage() {
@@ -22853,17 +22789,16 @@ ${site.city}` : (d.toAddress || ''),
         ...res.rows.map(r => [r.ipNumber, r.ipName, r.paidDays, r.totalWages, r.reasonCode, r.lastWorkingDay].map(esc).join(','))
       ];
       const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_ESIC_Portal_Upload_${esicSelectedMonth}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`ESIC CSV (NCSS_ESIC_Portal_Upload_${esicSelectedMonth}.csv) downloaded!`, 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_ESIC_Portal_Upload_${esicSelectedMonth}.csv`)) {
+        showToast(`ESIC CSV (NCSS_ESIC_Portal_Upload_${esicSelectedMonth}.csv) downloaded!`, 'success');
+      }
     }
 
     // 1. STRICT ESIC EMPLOYER PORTAL UPLOAD EXCEL (.XLSX — Exact 6 Columns, Sheet1 Only, No Extra Rows)
     async function downloadEsicPortalExcel() {
+      if (__ncssActiveExports.has('esic_portal_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('esic_portal_excel');
+      setTimeout(() => __ncssActiveExports.delete('esic_portal_excel'), 3000);
       const res = buildEsicUploadRows(esicSelectedMonth);
       if (!res.rows.length) {
         showToast('No employees in this month\'s ESIC sheet. Sync from Payment Sheet or Add Employee first.', 'error');
@@ -22932,17 +22867,16 @@ ${site.city}` : (d.toAddress || ''),
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_ESIC_Portal_Upload_${esicSelectedMonth}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`ESIC Portal Upload Excel (NCSS_ESIC_Portal_Upload_${esicSelectedMonth}.xlsx) downloaded!`, 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_ESIC_Portal_Upload_${esicSelectedMonth}.xlsx`)) {
+        showToast(`ESIC Portal Upload Excel (NCSS_ESIC_Portal_Upload_${esicSelectedMonth}.xlsx) downloaded!`, 'success');
+      }
     }
 
     // 2. MANAGEMENT ESIC CHALLAN & RECONCILIATION SUMMARY EXCEL (With Logo, 0.75% EE + 3.25% ER + Total 4%)
     async function exportEsicChallanSummaryExcel() {
+      if (__ncssActiveExports.has('esic_challan_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('esic_challan_excel');
+      setTimeout(() => __ncssActiveExports.delete('esic_challan_excel'), 3000);
       const res = buildEsicUploadRows(esicSelectedMonth);
       if (!res.rows.length) { showToast('No ESIC rows to export.', 'error'); return; }
       if (typeof ExcelJS === 'undefined') { showToast('ExcelJS library failed to load.', 'error'); return; }
@@ -23042,13 +22976,9 @@ ${site.city}` : (d.toAddress || ''),
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_ESIC_Challan_Summary_${esicSelectedMonth}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`ESIC Challan Summary Excel downloaded!`, 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_ESIC_Challan_Summary_${esicSelectedMonth}.xlsx`)) {
+        showToast(`ESIC Challan Summary Excel downloaded!`, 'success');
+      }
     }
 
     function renderEsicGeneratorPage() {
@@ -24962,9 +24892,12 @@ For any clarification, contact N.C.S.S. Command Office (+91 9097806695).`;
     }
 
     function printShiftRoster() {
-      document.body.classList.add('print-mode-roster');
-      window.print();
-      setTimeout(() => document.body.classList.remove('print-mode-roster'), 500);
+      const el = document.getElementById('roster-print-area');
+      ncssPrintElementOnce(el, {
+        orientation: 'landscape',
+        margin: '6mm',
+        docTitle: `NCSS_Shift_Roster_${rosterSelectedMonth || ''}`
+      });
     }
 
     function switchRosterSiteOrMonth(newSiteId, newMonth) {
@@ -25525,12 +25458,18 @@ For any clarification, contact N.C.S.S. Command Office (+91 9097806695).`;
     // NEW MODULE B6: MULTI-SITE MONTHLY PROFIT & LOSS (P&L) SHEET
     // =========================================================================
     function printMultiSitePnL() {
-      document.body.classList.add('print-mode-pnl');
-      window.print();
-      setTimeout(() => document.body.classList.remove('print-mode-pnl'), 500);
+      const el = document.getElementById('pnl-print-area');
+      ncssPrintElementOnce(el, {
+        orientation: 'landscape',
+        margin: '6mm',
+        docTitle: `NCSS_MultiSite_PnL_${pnlSelectedMonth || ''}`
+      });
     }
 
     async function exportMultiSitePnLExcel() {
+      if (__ncssActiveExports.has('multi_pnl_excel')) { showToast('Export already running — please wait.', 'info'); return; }
+      __ncssActiveExports.add('multi_pnl_excel');
+      setTimeout(() => __ncssActiveExports.delete('multi_pnl_excel'), 3000);
       if (typeof ExcelJS === 'undefined') { showToast('ExcelJS failed to load.', 'error'); return; }
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet('Multi-Site PnL');
@@ -25547,13 +25486,9 @@ For any clarification, contact N.C.S.S. Command Office (+91 9097806695).`;
       ws.getColumn(1).width = 30;
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_MultiSite_PnL_${pnlSelectedMonth}.xlsx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Multi-Site P&L Excel downloaded!', 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_MultiSite_PnL_${pnlSelectedMonth}.xlsx`)) {
+        showToast('Multi-Site P&L Excel downloaded!', 'success');
+      }
     }
 
     function renderMultiSitePnLPage() {
@@ -25732,13 +25667,9 @@ For any clarification, contact N.C.S.S. Command Office (+91 9097806695).`;
       logs.forEach(c => rows.push([c.at || '', c.by || '', c.role || '', c.module || '', c.action || '']));
       const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `NCSS_Audit_Trail_${getTodayDate().toLocaleDateString('en-CA')}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Audit Trail CSV exported!', 'success');
+      if (ncssDownloadBlobOnce(blob, `NCSS_Audit_Trail_${getTodayDate().toLocaleDateString('en-CA')}.csv`)) {
+        showToast('Audit Trail CSV exported!', 'success');
+      }
     }
 
     function renderAuditTrailPage() {
