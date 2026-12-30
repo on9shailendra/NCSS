@@ -2698,6 +2698,92 @@ function recalcPaymentModalTds(isQuickModal = false, recalcAmountFromPct = true)
   }
 }
 
+let spQuickMode = 'multi';      // 'multi' (Lump-Sum Multi-Month Auto/Manual) | 'single' (Single Month / Direct Receipt)
+let spMultiStrategy = 'auto';   // 'auto' (Oldest Pending First) | 'manual' (User Picks Months & Amounts)
+let spMultiTotalInput = '';
+let spMultiApplyTds = false;
+let spMultiTdsRate = 2;
+let spMultiTdsBase = 'taxable';
+let spMultiAllocMap = {};       // targetId -> { selected: bool, amount: number }
+
+function getSitePendingBillsChronological(siteId) {
+  ensureStateCollections(state);
+  const invs = (state.invoices || []).filter(i => i.siteId === siteId);
+  const invIdSet = new Set(invs.map(i => i.id));
+  const list = [];
+
+  invs.forEach(inv => {
+    const st = getInvoicePaymentStats(inv);
+    if (st.balance > 0) {
+      list.push({
+        isDirect: false,
+        targetId: inv.id,
+        billNo: inv.billNo,
+        month: inv.month || '',
+        date: inv.date || '',
+        gstApplied: Boolean(inv.gstApplied),
+        inv,
+        st
+      });
+    }
+  });
+
+  (state.sitePayments || []).forEach(rec => {
+    if (!(rec.isDirect || String(rec.invoiceId || '').startsWith('direct-'))) return;
+    if (invIdSet.has(rec.invoiceId)) return;
+    if (rec.siteId !== siteId) return;
+    const st = getDirectSitePaymentStats(rec);
+    if (st.balance > 0) {
+      list.push({
+        isDirect: true,
+        targetId: rec.invoiceId,
+        billNo: 'Direct Receipt',
+        month: rec.month || '',
+        date: (rec.payments && rec.payments[rec.payments.length - 1]?.date) || '',
+        gstApplied: false,
+        inv: null,
+        st
+      });
+    }
+  });
+
+  // Strict chronological oldest-first so oldest unpaid month clears first!
+  list.sort((a, b) => {
+    const mc = (a.month || '').localeCompare(b.month || '');
+    if (mc !== 0) return mc;
+    return String(a.billNo || '').localeCompare(String(b.billNo || ''));
+  });
+  return list;
+}
+
+function getMultiBillEffectiveDue(item) {
+  let extraTds = 0;
+  let tdsBasis = 0;
+  if (spMultiApplyTds && !item.st.hasTdsEntry && !item.isDirect && item.inv) {
+    const meta = getSitePaymentTargetMeta(item.targetId);
+    const calc = computeTdsAmountForTarget(meta, spMultiTdsRate, spMultiTdsBase, item.st.billed);
+    extraTds = calc.tdsAmt;
+    tdsBasis = calc.basis;
+  }
+  const effectiveDue = Math.max(0, item.st.balance - extraTds);
+  return { extraTds, tdsBasis, effectiveDue };
+}
+
+function initMultiMonthStateForSite(siteId) {
+  const site = (state.sites || []).find(s => s.id === siteId);
+  const tdsCfg = getSiteTdsConfig(site);
+  spMultiApplyTds = Boolean(tdsCfg.enabled);
+  spMultiTdsRate = tdsCfg.rate;
+  spMultiTdsBase = tdsCfg.base;
+  spMultiTotalInput = '';
+  spMultiStrategy = 'auto';
+  spMultiAllocMap = {};
+  const pending = getSitePendingBillsChronological(siteId);
+  pending.forEach(item => {
+    spMultiAllocMap[item.targetId] = { selected: true, amount: 0 };
+  });
+}
+
 function openQuickClientPaymentModal(prefillSiteId = '', prefillMonth = '', action = 'partial') {
   ensureStateCollections(state);
   const sites = state.sites || [];
@@ -2712,13 +2798,492 @@ function openQuickClientPaymentModal(prefillSiteId = '', prefillMonth = '', acti
     ? prefillMonth
     : (spFilterMonth !== 'ALL' && /^\d{4}-\d{2}$/.test(spFilterMonth) ? spFilterMonth : ymString(getTodayDate()));
   spQuickAction = action || 'partial';
+
+  initMultiMonthStateForSite(spQuickSiteId);
+  const pendingCount = getSitePendingBillsChronological(spQuickSiteId).length;
+  if (action === 'multi') {
+    spQuickMode = 'multi';
+  } else if (action === 'edit') {
+    spQuickMode = 'single';
+  } else {
+    spQuickMode = pendingCount >= 2 ? 'multi' : 'single';
+  }
+
   renderQuickClientPaymentModal();
   openModal('modal-site-payment');
+}
+
+function switchQuickPaymentMode(mode) {
+  spQuickMode = mode === 'multi' ? 'multi' : 'single';
+  if (spQuickMode === 'multi') {
+    const pending = getSitePendingBillsChronological(spQuickSiteId);
+    pending.forEach(item => {
+      if (!spMultiAllocMap[item.targetId]) spMultiAllocMap[item.targetId] = { selected: true, amount: 0 };
+    });
+  }
+  renderQuickClientPaymentModal();
+}
+
+function setMultiMonthStrategy(strat) {
+  spMultiStrategy = strat === 'manual' ? 'manual' : 'auto';
+  if (spMultiStrategy === 'auto') {
+    recomputeMultiMonthAutoSplit(false);
+  }
+  renderQuickClientPaymentModal();
+}
+
+function recomputeMultiMonthAutoSplit(updateDom = true) {
+  const pending = getSitePendingBillsChronological(spQuickSiteId);
+  let remaining = Math.max(0, Math.round(Number(spMultiTotalInput) || 0));
+
+  pending.forEach(item => {
+    if (!spMultiAllocMap[item.targetId]) spMultiAllocMap[item.targetId] = { selected: true, amount: 0 };
+    const { effectiveDue } = getMultiBillEffectiveDue(item);
+    if (spMultiStrategy === 'auto') {
+      const alloc = Math.min(effectiveDue, remaining);
+      spMultiAllocMap[item.targetId].selected = alloc > 0 || remaining > 0;
+      spMultiAllocMap[item.targetId].amount = alloc;
+      remaining -= alloc;
+    } else {
+      if (!spMultiAllocMap[item.targetId].selected) {
+        spMultiAllocMap[item.targetId].amount = 0;
+      }
+    }
+  });
+  if (updateDom) updateMultiMonthLiveUI();
+}
+
+function onMultiTotalAmountInput(rawVal) {
+  spMultiTotalInput = rawVal;
+  if (spMultiStrategy === 'auto') {
+    recomputeMultiMonthAutoSplit(true);
+  } else {
+    updateMultiMonthLiveUI();
+  }
+}
+
+function autoSplitManualSelectedBills() {
+  const pending = getSitePendingBillsChronological(spQuickSiteId);
+  let remaining = Math.max(0, Math.round(Number(spMultiTotalInput) || 0));
+  if (remaining <= 0) {
+    showToast('Enter Total Amount Received (₹) first.', 'info');
+    return;
+  }
+  pending.forEach(item => {
+    const entry = spMultiAllocMap[item.targetId] || { selected: false, amount: 0 };
+    spMultiAllocMap[item.targetId] = entry;
+    if (!entry.selected) {
+      entry.amount = 0;
+      return;
+    }
+    const { effectiveDue } = getMultiBillEffectiveDue(item);
+    const alloc = Math.min(effectiveDue, remaining);
+    entry.amount = alloc;
+    remaining -= alloc;
+  });
+  updateMultiMonthLiveUI();
+}
+
+function toggleMultiBillSelected(targetId, checked) {
+  if (!spMultiAllocMap[targetId]) spMultiAllocMap[targetId] = { selected: Boolean(checked), amount: 0 };
+  spMultiAllocMap[targetId].selected = Boolean(checked);
+  if (!checked) {
+    spMultiAllocMap[targetId].amount = 0;
+  } else {
+    const pending = getSitePendingBillsChronological(spQuickSiteId);
+    const item = pending.find(x => x.targetId === targetId);
+    if (item) {
+      const totalAmt = Math.max(0, Math.round(Number(spMultiTotalInput) || 0));
+      const alreadyAllocated = pending.reduce((s, x) => x.targetId === targetId ? s : s + (Number(spMultiAllocMap[x.targetId]?.amount) || 0), 0);
+      const { effectiveDue } = getMultiBillEffectiveDue(item);
+      const avail = totalAmt > 0 ? Math.max(0, totalAmt - alreadyAllocated) : effectiveDue;
+      spMultiAllocMap[targetId].amount = Math.min(effectiveDue, avail);
+    }
+  }
+  updateMultiMonthLiveUI();
+}
+
+function updateMultiBillManualAmount(targetId, rawVal) {
+  const num = Math.max(0, Math.round(Number(rawVal) || 0));
+  if (!spMultiAllocMap[targetId]) spMultiAllocMap[targetId] = { selected: num > 0, amount: num };
+  spMultiAllocMap[targetId].amount = num;
+  spMultiAllocMap[targetId].selected = num > 0;
+  const totEl = document.getElementById('sp-multi-total-amt');
+  const pending = getSitePendingBillsChronological(spQuickSiteId);
+  const sumManual = pending.reduce((s, x) => s + (Number(spMultiAllocMap[x.targetId]?.amount) || 0), 0);
+  if (totEl && (!spMultiTotalInput || Number(spMultiTotalInput) < sumManual)) {
+    spMultiTotalInput = String(sumManual);
+    totEl.value = spMultiTotalInput;
+  }
+  updateMultiMonthLiveUI();
+}
+
+function fillSingleMultiBillFull(targetId) {
+  const pending = getSitePendingBillsChronological(spQuickSiteId);
+  const item = pending.find(x => x.targetId === targetId);
+  if (!item) return;
+  const { effectiveDue } = getMultiBillEffectiveDue(item);
+  spMultiStrategy = 'manual';
+  spMultiAllocMap[targetId] = { selected: true, amount: effectiveDue };
+  const sumManual = pending.reduce((s, x) => s + (Number(spMultiAllocMap[x.targetId]?.amount) || 0), 0);
+  if (!spMultiTotalInput || Number(spMultiTotalInput) < sumManual) {
+    spMultiTotalInput = String(sumManual);
+  }
+  renderQuickClientPaymentModal();
+}
+
+function fillAllMultiBillsFullDue() {
+  const pending = getSitePendingBillsChronological(spQuickSiteId);
+  const grandDue = pending.reduce((s, x) => s + getMultiBillEffectiveDue(x).effectiveDue, 0);
+  spMultiTotalInput = String(grandDue);
+  const totEl = document.getElementById('sp-multi-total-amt');
+  if (totEl) totEl.value = spMultiTotalInput;
+  spMultiStrategy = 'auto';
+  recomputeMultiMonthAutoSplit(false);
+  renderQuickClientPaymentModal();
+}
+
+function updateMultiMonthLiveUI() {
+  const pending = getSitePendingBillsChronological(spQuickSiteId);
+  const totalReceived = Math.max(0, Math.round(Number(spMultiTotalInput) || 0));
+  let totalAllocated = 0;
+  let totalDuesLeftAfter = 0;
+  let billsTouched = 0;
+
+  pending.forEach(item => {
+    const entry = spMultiAllocMap[item.targetId] || { selected: false, amount: 0 };
+    const { extraTds, effectiveDue } = getMultiBillEffectiveDue(item);
+    const alloc = entry.selected ? Math.max(0, Math.round(Number(entry.amount) || 0)) : 0;
+    const duesLeft = Math.max(0, effectiveDue - alloc);
+    totalAllocated += alloc;
+    totalDuesLeftAfter += duesLeft;
+    if (alloc > 0) billsTouched++;
+
+    const cb = document.getElementById(`sp-m-cb-${item.targetId}`);
+    if (cb) cb.checked = Boolean(entry.selected);
+    const inp = document.getElementById(`sp-m-amt-${item.targetId}`);
+    if (inp && document.activeElement !== inp) inp.value = alloc > 0 ? String(alloc) : '0';
+    const dueEl = document.getElementById(`sp-m-left-${item.targetId}`);
+    if (dueEl) {
+      if (alloc > 0 && duesLeft === 0) {
+        dueEl.innerHTML = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 text-[10px] font-extrabold">Full Paid ✓</span>';
+      } else if (alloc > 0 && duesLeft > 0) {
+        dueEl.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-gold-400/20 dark:text-gold-400 text-[10px] font-extrabold">Dues Left: ₹${duesLeft.toLocaleString('en-IN')}</span>`;
+      } else {
+        dueEl.innerHTML = `<span class="font-mono text-[10.5px] font-bold text-crimson-600 dark:text-red-400">Due ₹${effectiveDue.toLocaleString('en-IN')}</span>`;
+      }
+    }
+    const tdsEl = document.getElementById(`sp-m-tds-${item.targetId}`);
+    if (tdsEl) {
+      tdsEl.textContent = extraTds > 0 ? `Auto TDS: -₹${extraTds.toLocaleString('en-IN')}` : (item.st.hasTdsEntry ? `TDS Done: -₹${item.st.tdsDeductions.toLocaleString('en-IN')}` : '');
+    }
+  });
+
+  const diff = totalReceived - totalAllocated;
+  const bar = document.getElementById('sp-multi-summary-bar');
+  if (bar) {
+    bar.innerHTML = `
+      <div><span class="text-[9.5px] uppercase text-slate-500 font-bold block">Total Received</span><strong class="font-mono text-sm text-emerald-700 dark:text-emerald-400">₹${totalReceived.toLocaleString('en-IN')}</strong></div>
+      <div><span class="text-[9.5px] uppercase text-slate-500 font-bold block">Adjusted (${billsTouched} Mo.)</span><strong class="font-mono text-sm text-blue-700 dark:text-blue-400">₹${totalAllocated.toLocaleString('en-IN')}</strong></div>
+      <div><span class="text-[9.5px] uppercase text-slate-500 font-bold block">${diff < 0 ? 'Over-Allocated' : 'Unadjusted Cash'}</span><strong class="font-mono text-sm ${diff === 0 ? 'text-emerald-600 dark:text-emerald-400' : (diff < 0 ? 'text-crimson-600 dark:text-red-400' : 'text-amber-600 dark:text-gold-400')}">₹${Math.abs(diff).toLocaleString('en-IN')}</strong></div>
+      <div><span class="text-[9.5px] uppercase text-slate-500 font-bold block">Total Dues Left</span><strong class="font-mono text-sm ${totalDuesLeftAfter > 0 ? 'text-amber-600 dark:text-gold-400' : 'text-emerald-600 dark:text-emerald-400'}">₹${totalDuesLeftAfter.toLocaleString('en-IN')}</strong></div>`;
+  }
+
+  const excessBox = document.getElementById('sp-multi-excess-box');
+  if (excessBox) {
+    if (diff > 0) {
+      excessBox.classList.remove('hidden');
+      const amtLbl = document.getElementById('sp-multi-excess-amt-lbl');
+      if (amtLbl) amtLbl.textContent = `₹${diff.toLocaleString('en-IN')}`;
+    } else {
+      excessBox.classList.add('hidden');
+    }
+  }
+}
+
+function submitMultiMonthClientPayment(e) {
+  e.preventDefault();
+  const site = (state.sites || []).find(s => s.id === spQuickSiteId);
+  if (!site) return;
+
+  const pending = getSitePendingBillsChronological(site.id);
+  const totalReceived = Math.max(0, Math.round(Number(document.getElementById('sp-multi-total-amt')?.value) || 0));
+  if (totalReceived <= 0) {
+    showToast('Enter Total Payment Received (₹ greater than 0).', 'error');
+    return;
+  }
+
+  const payDate = document.getElementById('sp-multi-date')?.value || getTodayDate().toLocaleDateString('en-CA');
+  const payMode = document.getElementById('sp-multi-mode')?.value || 'NEFT / RTGS';
+  const payRef = (document.getElementById('sp-multi-ref')?.value || '').trim();
+  const payNotes = (document.getElementById('sp-multi-notes')?.value || '').trim();
+
+  const plan = [];
+  let sumAllocated = 0;
+  pending.forEach(item => {
+    const entry = spMultiAllocMap[item.targetId];
+    const amt = (entry && entry.selected) ? Math.max(0, Math.round(Number(entry.amount) || 0)) : 0;
+    if (amt > 0) {
+      const { extraTds, tdsBasis, effectiveDue } = getMultiBillEffectiveDue(item);
+      plan.push({ item, amt, extraTds, tdsBasis, duesLeft: Math.max(0, effectiveDue - amt) });
+      sumAllocated += amt;
+    }
+  });
+
+  if (sumAllocated > totalReceived) {
+    showToast(`Allocated amount (₹${sumAllocated.toLocaleString('en-IN')}) exceeds Total Received (₹${totalReceived.toLocaleString('en-IN')}). Please adjust.`, 'error');
+    return;
+  }
+
+  const excessAmt = Math.max(0, totalReceived - sumAllocated);
+  const saveExcessAsDirect = excessAmt > 0 && Boolean(document.getElementById('sp-multi-save-excess')?.checked);
+  const excessMonth = document.getElementById('sp-multi-excess-month')?.value || ymString(getTodayDate());
+
+  if (plan.length === 0 && !saveExcessAsDirect) {
+    showToast('Select at least one month to adjust payment into (or switch to Single Month / Direct Receipt).', 'error');
+    return;
+  }
+
+  const batchTag = `Lump-sum ₹${totalReceived.toLocaleString('en-IN')}`;
+  const summaryParts = [];
+  const totalParts = plan.length + (saveExcessAsDirect ? 1 : 0);
+
+  plan.forEach((p, idx) => {
+    const rec = getSitePaymentRecord(p.item.targetId, true, { siteId: site.id, month: p.item.month });
+    if (p.extraTds > 0) {
+      upsertAutoTdsDeduction(rec, p.extraTds, spMultiTdsRate, p.tdsBasis, spMultiTdsBase, payDate);
+    }
+    const isCleared = p.duesLeft === 0;
+    const partNote = totalParts > 1
+      ? `${batchTag} (${idx + 1}/${totalParts} • ${isCleared ? 'Full Cleared' : 'Dues Left ₹' + p.duesLeft.toLocaleString('en-IN')})${payNotes ? ' — ' + payNotes : ''}`
+      : (payNotes || (isCleared ? 'Full Payment Received' : 'Partial Payment Received'));
+    rec.payments.push({
+      id: `rcv-${Date.now()}-${idx}`,
+      amount: p.amt,
+      date: payDate,
+      mode: payMode,
+      refNo: payRef,
+      notes: partNote,
+      payType: isCleared ? 'Full Paid' : 'Partial',
+      addedBy: currentUser.name
+    });
+    if (p.item.isDirect && isCleared) rec.manualPayStatus = 'Full Paid';
+    summaryParts.push(`${formatMonthLabel(p.item.month)}: ₹${p.amt.toLocaleString('en-IN')}${isCleared ? ' ✓' : ' (Due ₹' + p.duesLeft.toLocaleString('en-IN') + ')'}`);
+  });
+
+  if (saveExcessAsDirect && excessAmt > 0) {
+    const dirId = getDirectSitePaymentId(site.id, excessMonth);
+    const rec = getSitePaymentRecord(dirId, true, { siteId: site.id, month: excessMonth });
+    rec.isDirect = true;
+    rec.siteId = site.id;
+    rec.month = excessMonth;
+    rec.manualPayStatus = 'Partial';
+    rec.payments.push({
+      id: `rcv-${Date.now()}-exc`,
+      amount: excessAmt,
+      date: payDate,
+      mode: payMode,
+      refNo: payRef,
+      notes: `${batchTag} — Excess balance adjusted to ${formatMonthLabel(excessMonth)}${payNotes ? ' — ' + payNotes : ''}`,
+      payType: 'Partial',
+      addedBy: currentUser.name
+    });
+    summaryParts.push(`${formatMonthLabel(excessMonth)} (Excess): ₹${excessAmt.toLocaleString('en-IN')}`);
+  }
+
+  recordPortalChange('Site Payments', `Adjusted ₹${(sumAllocated + (saveExcessAsDirect ? excessAmt : 0)).toLocaleString('en-IN')} for ${site.name} (${summaryParts.join(', ')})`);
+  saveState();
+  closeModal('modal-site-payment');
+  renderSidebar();
+  renderMain();
+  showToast(`Payment Adjusted for ${site.name}! ${summaryParts.join(' | ')}`, 'success');
 }
 
 function renderQuickClientPaymentModal() {
   const site = (state.sites || []).find(s => s.id === spQuickSiteId) || state.sites[0];
   const month = spQuickMonth || ymString(getTodayDate());
+  const pendingBills = getSitePendingBillsChronological(site.id);
+  const totalSitePendingDue = pendingBills.reduce((s, b) => s + b.st.balance, 0);
+
+  const modeTabsHtml = `
+    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-[11px] font-extrabold">
+      <button type="button" onclick="switchQuickPaymentMode('multi')" class="py-2 px-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 transition ${spQuickMode === 'multi' ? 'bg-gradient-to-r from-amber-500 to-gold-400 text-obsidian-950 shadow' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}">
+        <i data-lucide="layers" class="w-3.5 h-3.5"></i> Multi-Month Adjust (${pendingBills.length} Pending)
+      </button>
+      <button type="button" onclick="switchQuickPaymentMode('single')" class="py-2 px-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 transition ${spQuickMode === 'single' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}">
+        <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Single Month / Direct Pay
+      </button>
+    </div>`;
+
+  // TAB 1: MULTI-MONTH LUMP-SUM ADJUSTMENT (AUTO OLDEST-FIRST OR MANUAL)
+  if (spQuickMode === 'multi') {
+    document.getElementById('sp-modal-title').textContent = 'Multi-Month Payment Adjustment';
+    document.getElementById('sp-modal-sub').textContent = `${site?.name || 'Site'} • Auto-adjust oldest unpaid months OR choose months manually`;
+
+    const grandEffectiveDue = pendingBills.reduce((s, b) => s + getMultiBillEffectiveDue(b).effectiveDue, 0);
+    const billsTableHtml = pendingBills.length ? `
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div class="px-3 py-2 bg-slate-100 dark:bg-obsidian-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div class="text-[10.5px] font-extrabold uppercase text-slate-700 dark:text-slate-200">
+            Pending Months for ${escapeHtml(site.name)} (Oldest First)
+          </div>
+          ${spMultiStrategy === 'manual' ? `
+            <button type="button" onclick="autoSplitManualSelectedBills()" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold">Auto-Split Across Selected</button>` : `
+            <span class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">Auto-clearing oldest unpaid month first</span>`}
+        </div>
+        <div class="overflow-x-auto max-h-60 overflow-y-auto">
+          <table class="w-full text-left border-collapse text-[11px]">
+            <thead class="bg-slate-50 dark:bg-obsidian-900 text-[9.5px] uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800 sticky top-0">
+              <tr>
+                <th class="px-2.5 py-2 w-8 text-center">Pick</th>
+                <th class="px-2.5 py-2">Month &amp; Bill No.</th>
+                <th class="px-2.5 py-2 text-right">Current Due</th>
+                <th class="px-2.5 py-2 text-right">Adjust This Pay (₹)</th>
+                <th class="px-2.5 py-2 text-right">After Adjust</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              ${pendingBills.map(item => {
+                const entry = spMultiAllocMap[item.targetId] || { selected: true, amount: 0 };
+                const { extraTds, effectiveDue } = getMultiBillEffectiveDue(item);
+                const isManual = spMultiStrategy === 'manual';
+                return `
+                  <tr class="hover:bg-slate-50/70 dark:hover:bg-obsidian-800/40">
+                    <td class="px-2.5 py-2 text-center">
+                      <input id="sp-m-cb-${item.targetId}" type="checkbox" ${entry.selected ? 'checked' : ''} ${!isManual ? 'disabled' : ''} onchange="toggleMultiBillSelected('${item.targetId}', this.checked)" class="w-4 h-4 accent-amber-500 ${isManual ? 'cursor-pointer' : 'opacity-60'}" />
+                    </td>
+                    <td class="px-2.5 py-2">
+                      <div class="font-bold text-slate-900 dark:text-white">${formatMonthLabel(item.month)}</div>
+                      <div class="text-[10px] font-mono text-slate-500">${escapeHtml(item.billNo)} &bull; Paid ₹${item.st.totalPaid.toLocaleString('en-IN')}/${item.st.netCollectible.toLocaleString('en-IN')}</div>
+                      <div id="sp-m-tds-${item.targetId}" class="text-[9.5px] font-bold text-blue-700 dark:text-blue-300">${extraTds > 0 ? 'Auto TDS: -₹' + extraTds.toLocaleString('en-IN') : (item.st.hasTdsEntry ? 'TDS Done: -₹' + item.st.tdsDeductions.toLocaleString('en-IN') : '')}</div>
+                    </td>
+                    <td class="px-2.5 py-2 text-right font-mono font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                      ₹${effectiveDue.toLocaleString('en-IN')}
+                      ${isManual ? `<div><button type="button" onclick="fillSingleMultiBillFull('${item.targetId}')" class="text-[9.5px] font-sans font-bold text-emerald-700 dark:text-emerald-400 hover:underline">Fill Full</button></div>` : ''}
+                    </td>
+                    <td class="px-2.5 py-2 text-right">
+                      <input id="sp-m-amt-${item.targetId}" type="number" min="0" max="${effectiveDue}" step="1" value="${entry.amount || 0}" ${!isManual ? 'readonly' : ''} oninput="updateMultiBillManualAmount('${item.targetId}', this.value)" class="w-24 px-2 py-1 rounded-lg border font-mono font-extrabold text-right text-xs ${isManual ? 'bg-amber-50/70 dark:bg-obsidian-950 border-amber-400 text-slate-900 dark:text-gold-400' : 'bg-slate-100 dark:bg-obsidian-950 border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-400'}" />
+                    </td>
+                    <td id="sp-m-left-${item.targetId}" class="px-2.5 py-2 text-right whitespace-nowrap"></td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>` : `
+      <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/35 text-center space-y-2">
+        <div class="font-bold text-emerald-800 dark:text-emerald-300">No pending / unpaid bills found for ${escapeHtml(site.name)}!</div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-300">All bills are already Full Paid — or switch to <strong>Single Month / Direct Pay</strong> to record an advance receipt without an invoice.</div>
+        <button type="button" onclick="switchQuickPaymentMode('single')" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Open Single Month / Direct Pay →</button>
+      </div>`;
+
+    document.getElementById('sp-modal-body').innerHTML = `
+      ${modeTabsHtml}
+
+      <form onsubmit="submitMultiMonthClientPayment(event)" class="space-y-3">
+        <!-- 1. Select Site & Total Amount Received -->
+        <div class="grid sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800">
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-amber-700 dark:text-gold-400 mb-1">1. Client Site *</label>
+            <select onchange="spQuickSiteId=this.value; initMultiMonthStateForSite(this.value); renderQuickClientPaymentModal();" class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-obsidian-900 border border-amber-400 text-xs font-bold">
+              ${(state.sites || []).map(s => {
+                const pDue = getSitePendingBillsChronological(s.id).reduce((sum, x) => sum + x.st.balance, 0);
+                return `<option value="${s.id}" ${s.id === spQuickSiteId ? 'selected' : ''}>${escapeHtml(s.name)} ${pDue > 0 ? '(Due ₹' + pDue.toLocaleString('en-IN') + ')' : '(Clear)'}</option>`;
+              }).join('')}
+            </select>
+            <div class="text-[10px] text-slate-500 mt-1">Total Pending Across ${pendingBills.length} Month(s): <strong class="font-mono text-amber-700 dark:text-gold-400">₹${totalSitePendingDue.toLocaleString('en-IN')}</strong></div>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400 mb-1">2. Total Money Received From Client (₹) *</label>
+            <input id="sp-multi-total-amt" type="number" required min="1" step="1" value="${escapeHtml(spMultiTotalInput)}" oninput="onMultiTotalAmountInput(this.value)" placeholder="e.g., 160000" class="w-full px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-obsidian-900 border-2 border-emerald-400 text-sm font-mono font-extrabold" />
+            ${grandEffectiveDue > 0 ? `<button type="button" onclick="fillAllMultiBillsFullDue()" class="mt-1 px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-600 text-emerald-800 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-300 text-[10px] font-bold transition">Fill All Pending Dues (₹${grandEffectiveDue.toLocaleString('en-IN')})</button>` : ''}
+          </div>
+        </div>
+
+        <!-- 2. Adjustment Method Switcher: Auto Oldest-First vs Manual Month Choice -->
+        ${pendingBills.length > 0 ? `
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="setMultiMonthStrategy('auto')" class="p-2.5 rounded-xl border-2 text-left transition ${spMultiStrategy === 'auto' ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500' : 'bg-white dark:bg-obsidian-950 border-slate-200 dark:border-slate-800 hover:border-amber-400'}">
+              <div class="text-xs font-extrabold ${spMultiStrategy === 'auto' ? 'text-emerald-800 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'}">⚡ Auto-Adjust (Oldest First)</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Purana pending mahina pehle clear hoga, bacha paisa agle mahine me</div>
+            </button>
+            <button type="button" onclick="setMultiMonthStrategy('manual')" class="p-2.5 rounded-xl border-2 text-left transition ${spMultiStrategy === 'manual' ? 'bg-amber-50 dark:bg-gold-400/15 border-amber-500' : 'bg-white dark:bg-obsidian-950 border-slate-200 dark:border-slate-800 hover:border-amber-400'}">
+              <div class="text-xs font-extrabold ${spMultiStrategy === 'manual' ? 'text-amber-900 dark:text-gold-400' : 'text-slate-700 dark:text-slate-200'}">✋ Choose Months Manually</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Khud select karein kis mahine me kitna adjust karna hai</div>
+            </button>
+          </div>
+
+          <!-- Optional Auto-TDS Toggle for GST Companies -->
+          <div class="px-3 py-2 rounded-xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/35 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-blue-900 dark:text-blue-200">
+              <input type="checkbox" ${spMultiApplyTds ? 'checked' : ''} onchange="spMultiApplyTds=this.checked; recomputeMultiMonthAutoSplit(false); renderQuickClientPaymentModal();" class="w-4 h-4 accent-blue-600" />
+              <span>Auto-Cut TDS on pending bills (without TDS)</span>
+            </label>
+            ${spMultiApplyTds ? `
+              <div class="inline-flex items-center gap-1.5">
+                <input type="number" min="0" max="30" step="0.1" value="${spMultiTdsRate}" onchange="spMultiTdsRate=Math.max(0,Math.min(30,Number(this.value)||0)); recomputeMultiMonthAutoSplit(false); renderQuickClientPaymentModal();" class="w-14 px-1.5 py-0.5 rounded bg-white dark:bg-obsidian-900 border border-blue-300 font-mono font-bold text-center text-xs" />
+                <span class="font-bold text-slate-500">% on</span>
+                <select onchange="spMultiTdsBase=this.value; recomputeMultiMonthAutoSplit(false); renderQuickClientPaymentModal();" class="px-1.5 py-0.5 rounded bg-white dark:bg-obsidian-900 border border-blue-300 text-[10.5px] font-bold">
+                  <option value="taxable" ${spMultiTdsBase==='taxable'?'selected':''}>Taxable</option>
+                  <option value="gross" ${spMultiTdsBase==='gross'?'selected':''}>Gross</option>
+                </select>
+              </div>` : ''}
+          </div>` : ''}
+
+        ${billsTableHtml}
+
+        ${pendingBills.length > 0 ? `
+          <!-- Live Summary Strip -->
+          <div id="sp-multi-summary-bar" class="grid grid-cols-4 gap-2 p-2.5 rounded-xl bg-slate-100 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-center"></div>
+
+          <!-- Excess Cash Box (Shown only if Received > Total Allocated) -->
+          <div id="sp-multi-excess-box" class="hidden p-3 rounded-xl bg-amber-50 dark:bg-gold-400/10 border border-amber-300 dark:border-gold-400/40 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-amber-950 dark:text-gold-400">
+              <input id="sp-multi-save-excess" type="checkbox" checked class="w-4 h-4 accent-amber-500" />
+              <span>Save remaining unadjusted <strong id="sp-multi-excess-amt-lbl">₹0</strong> as Direct Receipt for:</span>
+            </label>
+            <input id="sp-multi-excess-month" type="month" value="${ymString(getTodayDate())}" class="px-2 py-1 rounded-lg bg-white dark:bg-obsidian-900 border border-amber-400 font-mono font-bold text-xs" />
+          </div>
+
+          <!-- Payment Date, Mode, UTR & Notes -->
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Received Date *</label>
+              <input id="sp-multi-date" type="date" required value="${getTodayDate().toLocaleDateString('en-CA')}" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Payment Mode</label>
+              <select id="sp-multi-mode" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs font-bold">
+                <option value="NEFT / RTGS">NEFT / RTGS</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="UPI / QR">UPI / QR</option>
+                <option value="Cheque">Cheque</option>
+                <option value="Cash">Cash</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">UTR / Cheque No.</label>
+              <input id="sp-multi-ref" type="text" placeholder="Same UTR for all" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs font-mono" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Remarks / Notes (Optional)</label>
+            <input id="sp-multi-notes" type="text" placeholder="e.g., 2 months combined payment received in SBI" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs" />
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <button type="button" onclick="closeModal('modal-site-payment')" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-obsidian-800 text-xs font-bold">Cancel</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-extrabold shadow">Adjust &amp; Save Payment ✓</button>
+          </div>` : ''}
+      </form>`;
+
+    if (pendingBills.length > 0) updateMultiMonthLiveUI();
+    safeIcons();
+    return;
+  }
+
+  // TAB 2: SINGLE MONTH / DIRECT RECEIPT
   const siteInvs = (state.invoices || []).filter(i => i.siteId === site.id && i.month === month);
   const directId = getDirectSitePaymentId(site.id, month);
   const directRec = (state.sitePayments || []).find(r => r.invoiceId === directId) || null;
@@ -2791,11 +3356,12 @@ function renderQuickClientPaymentModal() {
     </div>`;
 
   document.getElementById('sp-modal-body').innerHTML = `
-    <!-- Step 1: Pick Site & Month -->
+    ${modeTabsHtml}
+
     <div class="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800">
       <div>
         <label class="block text-[10px] font-bold uppercase text-amber-700 dark:text-gold-400 mb-1">1. Client Site *</label>
-        <select onchange="spQuickSiteId=this.value; renderQuickClientPaymentModal();" class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-obsidian-900 border border-amber-400 text-xs font-bold">
+        <select onchange="spQuickSiteId=this.value; initMultiMonthStateForSite(this.value); renderQuickClientPaymentModal();" class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-obsidian-900 border border-amber-400 text-xs font-bold">
           ${(state.sites || []).map(s => `<option value="${s.id}" ${s.id === spQuickSiteId ? 'selected' : ''}>${escapeHtml(s.name)}${s.tdsEnabled ? ' [TDS ' + Number(s.tdsRate ?? 2) + '%]' : ''}</option>`).join('')}
         </select>
       </div>
@@ -2808,7 +3374,6 @@ function renderQuickClientPaymentModal() {
     ${quickInvoiceBar}
     ${existingHtml}
 
-    <!-- Step 2: Record Payment Received Form (Partial Pay / Full Pay + Auto TDS Cut) -->
     <form onsubmit="submitQuickClientPayment(event)" class="space-y-3 pt-1">
       <div>
         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">3. Link to Invoice or Direct Receipt</label>
@@ -2817,7 +3382,6 @@ function renderQuickClientPaymentModal() {
         </select>
       </div>
 
-      <!-- Partial Pay vs Full Pay Mode Selector -->
       <div class="grid grid-cols-2 gap-2">
         <button type="button" id="sp-quick-btn-partial" onclick="setQuickPayType('Partial')" class="py-2 px-3 rounded-xl border-2 text-xs font-extrabold transition ${spQuickAction !== 'full' ? 'bg-blue-600 text-white border-blue-600 shadow' : 'bg-slate-50 dark:bg-obsidian-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}">
           Partial Pay (Installment)
@@ -2828,7 +3392,6 @@ function renderQuickClientPaymentModal() {
       </div>
       <input type="hidden" id="sp-quick-paytype" value="${spQuickAction === 'full' ? 'Full Paid' : 'Partial'}" />
 
-      <!-- Optional Editable TDS Cut Box -->
       ${buildPaymentTdsBoxHtml(activeMeta, true, null)}
 
       <div class="grid grid-cols-2 gap-3">
@@ -2975,7 +3538,6 @@ function submitQuickClientPayment(e) {
     addedBy: currentUser.name
   });
 
-  const meta = getSitePaymentTargetMeta(targetId);
   recordPortalChange('Site Payments', `Recorded ₹${Math.round(amt).toLocaleString('en-IN')}${tdsCut > 0 ? ' (TDS -₹' + tdsCut.toLocaleString('en-IN') + ')' : ''} (${payType}) from ${site?.name || 'Site'} — ${formatMonthLabel(rec.month || spQuickMonth)}`);
   saveState();
   closeModal('modal-site-payment');
@@ -3008,6 +3570,9 @@ function renderSitePaymentTrackerModule() {
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" onclick="openSitePayLetterheadModal('${spFilterSite}','${spFilterMonth}')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 hover:from-gold-400 hover:to-amber-400 text-obsidian-950 text-xs font-extrabold shadow-md inline-flex items-center gap-1.5 transition">
           <i data-lucide="file-text" class="w-4 h-4"></i> Letterhead Summary (PDF / JPG)
+        </button>
+        <button type="button" onclick="openQuickClientPaymentModal('${quickSitePre}','${quickMonthPre}','multi')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-extrabold shadow-md inline-flex items-center gap-1.5 transition" title="Adjust a combined 2-month or lump-sum client payment across pending months">
+          <i data-lucide="layers" class="w-4 h-4"></i> Multi-Month Adjust
         </button>
         <button type="button" onclick="openQuickClientPaymentModal('${quickSitePre}','${quickMonthPre}','partial')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-extrabold shadow-md inline-flex items-center gap-1.5 transition">
           <i data-lucide="indian-rupee" class="w-4 h-4"></i> + Payment Received from Client

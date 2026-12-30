@@ -1424,6 +1424,7 @@ function renderAdvancePaymentPage() {
             <td class="px-3.5 py-3 whitespace-nowrap">
               <div class="font-mono font-bold text-emerald-600 dark:text-emerald-400">₹${bal.totalAdvanceCut.toLocaleString('en-IN')}</div>
               ${bal.scheduledAdvanceCut > 0 ? `<div class="text-[9.5px] font-semibold text-amber-600 dark:text-gold-400 mt-0.5" title="Queued in Unpaid Payment Sheet — will clear only when salary is marked Paid">⏳ ₹${bal.scheduledAdvanceCut.toLocaleString('en-IN')} in Unpaid Sal.</div>` : ''}
+              ${bal.directHistoricalAdvanceCut > 0 ? `<div class="text-[9px] text-slate-400 mt-0.5" title="Direct advance cuts typed on older Payment Sheets (isolated to those old months — does not reduce current month advance)">+₹${bal.directHistoricalAdvanceCut.toLocaleString('en-IN')} old-sheet direct</div>` : ''}
             </td>
             <td class="px-3.5 py-3 font-mono font-extrabold whitespace-nowrap ${bal.pendingAdvanceBalance > 0 ? 'text-amber-600 dark:text-gold-400' : 'text-emerald-600 dark:text-emerald-400'}">
               ₹${bal.pendingAdvanceBalance.toLocaleString('en-IN')}
@@ -1499,9 +1500,17 @@ function renderAdvancePaymentPage() {
           </td>
           <td class="px-3.5 py-3 whitespace-nowrap">
             <div class="font-bold text-blue-600 dark:text-blue-400">${formatMonthLabel(a.deductMonth)}</div>
-            ${(Number(a.amount) || 0) > 0 ? (isGuardSalaryPaidForMonth(a.pk, a.deductMonth)
-              ? '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[9px] font-bold">✓ Cleared (Salary Paid)</span>'
-              : '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-gold-400/20 text-amber-900 dark:text-gold-400 text-[9px] font-bold">⏳ Pending Salary Pay</span>') : ''}
+            ${(() => {
+              if ((Number(a.amount) || 0) <= 0) return '';
+              const cs = getAdvanceEntryClearStatus(a.pk, a.deductMonth);
+              if (cs.status === 'Cleared') {
+                return '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[9px] font-bold">✓ Cleared (' + formatMonthLabel(a.deductMonth) + ' Paid)</span>';
+              }
+              if (cs.status === 'Partial') {
+                return '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300 text-[9px] font-bold">Partial Cut (Bal ₹' + cs.remaining.toLocaleString('en-IN') + ')</span>';
+              }
+              return '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-gold-400/20 text-amber-900 dark:text-gold-400 text-[9px] font-bold">⏳ Pending ' + formatMonthLabel(a.deductMonth) + ' Salary</span>';
+            })()}
           </td>
           <td class="px-3.5 py-3 font-mono font-extrabold ${(Number(a.amount) || 0) === 0 ? 'text-slate-400' : 'text-crimson-600 dark:text-red-400'}">₹${Number(a.amount).toLocaleString('en-IN')}${(Number(a.amount) || 0) === 0 ? ' <span class="text-[9px] font-sans uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-obsidian-800 text-slate-500">Zeroed</span>' : ''}</td>
           <td class="px-3.5 py-3 font-mono font-bold ${bal.pendingAdvanceBalance > 0 ? 'text-amber-600 dark:text-gold-400' : 'text-emerald-600 dark:text-emerald-400'}">₹${bal.pendingAdvanceBalance.toLocaleString('en-IN')}</td>

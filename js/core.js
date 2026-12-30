@@ -1650,14 +1650,113 @@ function computePaymentRowAmounts(row, monthDays) {
   };
 }
 
+// Chronological Month-by-Month Guard Advance Reconciliation Engine
+// Guarantees an OLD month's Payment Sheet (e.g. Oct/Nov backfill with direct Adv Cut)
+// can NEVER clear or wipe out a FUTURE month's advance (e.g. Dec advance with deductMonth = 2026-12).
+function computeGuardAdvanceTimeline(pk) {
+  const advs = (state.advances || []).filter(a => a.pk === pk);
+  const advByMonth = {};
+  let totalAdvanceTaken = 0;
+  advs.forEach(a => {
+    const amt = Math.max(0, Number(a.amount) || 0);
+    totalAdvanceTaken += amt;
+    const dm = a.deductMonth || a.takenMonth || '';
+    if (dm) advByMonth[dm] = (advByMonth[dm] || 0) + amt;
+  });
+
+  const paidCutByMonth = {};
+  const unpaidCutByMonth = {};
+  (state.paymentSheets || []).forEach(ps => {
+    const m = ps.month || '';
+    if (!m) return;
+    (ps.rows || []).forEach(r => {
+      if (r.pk !== pk) return;
+      const cut = Math.max(0, Number(r.advanceCut) || 0);
+      if (r.paidStatus === 'Paid') paidCutByMonth[m] = (paidCutByMonth[m] || 0) + cut;
+      else unpaidCutByMonth[m] = (unpaidCutByMonth[m] || 0) + cut;
+    });
+  });
+
+  const allMonths = Array.from(new Set([
+    ...Object.keys(advByMonth),
+    ...Object.keys(paidCutByMonth),
+    ...Object.keys(unpaidCutByMonth)
+  ])).sort((a, b) => a.localeCompare(b));
+
+  let runningDue = 0;
+  let totalLedgerCleared = 0;
+  let totalDirectHistoricalCuts = 0;
+  let unpaidScheduledCut = 0;
+  const byMonth = {};
+
+  allMonths.forEach(m => {
+    const advAdded = advByMonth[m] || 0;
+    const paidCut = paidCutByMonth[m] || 0;
+    const unpaidCut = unpaidCutByMonth[m] || 0;
+    const carryIn = runningDue;
+    const totalDue = carryIn + advAdded;
+
+    // A month's Paid cut can ONLY clear advances scheduled on or before that month (carryIn + advAdded).
+    // Any extra direct cut entered on an older Payment Sheet stays in that older month and NEVER eats future advances!
+    const clearedInMonth = Math.min(totalDue, paidCut);
+    const directCutInMonth = Math.max(0, paidCut - clearedInMonth);
+    const dueAfterMonth = Math.max(0, totalDue - clearedInMonth);
+    const scheduledInMonth = Math.min(dueAfterMonth, unpaidCut);
+
+    totalLedgerCleared += clearedInMonth;
+    totalDirectHistoricalCuts += directCutInMonth;
+    unpaidScheduledCut += scheduledInMonth;
+
+    byMonth[m] = {
+      month: m,
+      carryIn,
+      advAdded,
+      totalDue,
+      paidCut,
+      clearedInMonth,
+      directCutInMonth,
+      dueAfterMonth,
+      unpaidCut,
+      scheduledInMonth
+    };
+    runningDue = dueAfterMonth;
+  });
+
+  return {
+    months: allMonths,
+    byMonth,
+    totalAdvanceTaken,
+    totalLedgerCleared,
+    totalDirectHistoricalCuts,
+    unpaidScheduledCut,
+    finalPendingDue: runningDue
+  };
+}
+
+function getAdvanceEntryClearStatus(pk, deductMonth) {
+  if (!pk || !deductMonth) return { status: 'Pending', remaining: 0, cleared: 0 };
+  const tl = computeGuardAdvanceTimeline(pk);
+  const info = tl.byMonth[deductMonth];
+  if (!info || info.totalDue <= 0) return { status: 'Pending', remaining: 0, cleared: 0 };
+  if (info.dueAfterMonth <= 0 && info.clearedInMonth > 0) {
+    return { status: 'Cleared', remaining: 0, cleared: info.clearedInMonth };
+  }
+  if (info.clearedInMonth > 0 && info.dueAfterMonth > 0) {
+    return { status: 'Partial', remaining: info.dueAfterMonth, cleared: info.clearedInMonth };
+  }
+  return { status: 'Pending', remaining: info.dueAfterMonth, cleared: 0 };
+}
+
 // Cross-Ledger Balance Calculator (Salary + Employee & Company EPF/ESIC + Career Payout Since Joining)
 function getGuardLedgerBalance(pk) {
   const p = getPersonnelByPK(pk) || {};
   const advs = (state.advances || []).filter(a => a.pk === pk);
-  const totalAdvanceTaken = advs.reduce((s, a) => s + (Number(a.amount) || 0), 0);
+  const timeline = computeGuardAdvanceTimeline(pk);
+  const totalAdvanceTaken = timeline.totalAdvanceTaken;
+  const totalAdvanceCut = timeline.totalLedgerCleared;
+  const scheduledAdvanceCut = timeline.unpaidScheduledCut;
+  const directHistoricalAdvanceCut = timeline.totalDirectHistoricalCuts;
 
-  let totalAdvanceCut = 0;
-  let scheduledAdvanceCut = 0;
   let totalNetPaid = 0;
   let totalEarned = 0;
   let sheetEpfEmp = 0;
@@ -1671,12 +1770,8 @@ function getGuardLedgerBalance(pk) {
     if (!row) return;
     const dim = Math.max(1, Number(ps.monthDays) || daysInMonth(ps.month));
     const calc = computePaymentRowAmounts(row, dim);
-    // Advance is ONLY cleared/recovered once guard's salary Pay Slip is marked PAID (Cash / Cheque / Bank / Already Paid)
     if (row.paidStatus === 'Paid') {
-      totalAdvanceCut += calc.advanceCut;
       totalNetPaid += calc.netPayable;
-    } else {
-      scheduledAdvanceCut += calc.advanceCut;
     }
     totalEarned += calc.earned;
     sheetEpfEmp += calc.epfAmt;
@@ -1731,7 +1826,9 @@ function getGuardLedgerBalance(pk) {
     totalAdvanceTaken,
     totalAdvanceCut,
     scheduledAdvanceCut,
-    pendingAdvanceBalance: totalAdvanceTaken - totalAdvanceCut,
+    directHistoricalAdvanceCut,
+    pendingAdvanceBalance: timeline.finalPendingDue,
+    advanceTimeline: timeline,
     totalEarned,
     totalNetPaid,
     priorPaidSalary,
@@ -1770,45 +1867,41 @@ function hasGuardSalaryOrAttendanceForMonth(pk, month) {
 }
 
 // Smart Deduction Month suggestion:
-// Handles custom site cycles (e.g., Pace 26th-25th) and late advances (e.g., 29 Dec or 5 Jan before Dec salary is paid).
-// Always prefers the guard's latest UNPAID salary month (prev month if unpaid, else taken month if unpaid, else next month).
+// Defaults to taken month (baseYM) if unpaid so backfilling old months never redirects Dec advances to Nov;
+// only suggests prevYM in the first 10 days of the current month if prevYM salary is still pending.
 function getSuggestedUnpaidDeductMonth(pk, takenYM, dateStr = '') {
-  const baseYM = (takenYM && /^\d{4}-\d{2}$/.test(takenYM)) ? takenYM : ymString(getTodayDate());
+  const today = getTodayDate();
+  const currYM = ymString(today);
+  const baseYM = (takenYM && /^\d{4}-\d{2}$/.test(takenYM)) ? takenYM : currYM;
   const prevYM = shiftMonth(baseYM, -1);
-  // 1. If previous month has Attendance/Payment Sheet for this guard and salary is STILL UNPAID (e.g. advance on 5 Jan before Dec paid) -> deduct from prevYM!
-  if (pk && hasGuardSalaryOrAttendanceForMonth(pk, prevYM) && !isGuardSalaryPaidForMonth(pk, prevYM)) {
+  if (pk && baseYM === currYM && today.getDate() <= 10 && hasGuardSalaryOrAttendanceForMonth(pk, prevYM) && !isGuardSalaryPaidForMonth(pk, prevYM)) {
     return prevYM;
   }
-  // 2. If taken month salary is NOT yet paid (e.g. advance on 29 Dec after 25th cutoff, Dec still unpaid) -> deduct from baseYM!
   if (!pk || !isGuardSalaryPaidForMonth(pk, baseYM)) {
     return baseYM;
   }
-  // 3. Otherwise taken month salary is already paid -> deduct from next month!
   return shiftMonth(baseYM, 1);
 }
 
 // Calculate Advance Due for a specific Guard PK in a specific Payment Month
-// = Advances scheduled for deductMonth === targetMonth (regardless of taken date/25th cycle!)
-// + any un-cleared balance from earlier months (< targetMonth), counting ONLY PAID salary cuts as recovered!
+// Strictly chronological: ONLY advances with deductMonth === targetMonth + unrecovered carry-forward from months < targetMonth.
+// Old months' direct cuts never reduce later months, and future months' advances NEVER appear on old months!
 function getScheduledAdvanceForMonth(pk, targetMonth) {
+  const tl = computeGuardAdvanceTimeline(pk);
   const scheduledThisMonth = (state.advances || [])
     .filter(a => a.pk === pk && a.deductMonth === targetMonth)
     .reduce((s, a) => s + (Number(a.amount) || 0), 0);
 
-  const priorAdvDue = (state.advances || [])
-    .filter(a => a.pk === pk && a.deductMonth < targetMonth)
-    .reduce((s, a) => s + (Number(a.amount) || 0), 0);
-
-  let priorCut = 0;
-  (state.paymentSheets || []).forEach(ps => {
-    if (ps.month < targetMonth) {
-      const row = (ps.rows || []).find(r => r.pk === pk);
-      // Count prior advance cut ONLY when that earlier month's salary was actually marked PAID
-      if (row && row.paidStatus === 'Paid') priorCut += (Number(row.advanceCut) || 0);
+  let carryForward = 0;
+  for (let i = 0; i < tl.months.length; i++) {
+    const m = tl.months[i];
+    if (m < targetMonth) {
+      carryForward = tl.byMonth[m].dueAfterMonth;
+    } else {
+      break;
     }
-  });
+  }
 
-  const carryForward = Math.max(0, priorAdvDue - priorCut);
   return {
     scheduledThisMonth,
     carryForward,
