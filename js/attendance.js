@@ -2497,34 +2497,34 @@ function openAttendancePDFModal(sheetId, marksArg = false, legacySig = false, au
 
             <!-- CENTER: Optional Supervisor Blank Line, Official Stamps & Blank Official Sign Lines -->
             ${((m.supervisorSign && m.projectManager) || m.stamp || m.accountant || m.blankAccountant || m.ceo || m.blankCeo || m.signature || m.blankSignature) ? `
-              <div class="flex items-end justify-center gap-4 flex-wrap">
+              <div class="flex items-end justify-center gap-6 flex-wrap">
                 ${(m.supervisorSign && m.projectManager) ? `
                   <div class="text-center min-w-[140px]">
                     <div class="h-[54px]"></div>
                     <div class="font-bold text-slate-900 border-t border-slate-800 pt-1 text-[10.5px] uppercase tracking-wide">SUPERVISOR</div>
                     <div class="text-[9px] text-slate-500">Signature &amp; Date</div>
                   </div>` : ''}
-                ${m.stamp ? `<img src="${NCSS_STAMP}" alt="N.C.S.S. Official Stamp" class="w-20 h-20 object-contain opacity-95 -rotate-3" />` : ''}
+                ${m.stamp ? `<img src="${NCSS_STAMP}" alt="N.C.S.S. Official Stamp" class="w-20 h-20 object-contain opacity-95 -rotate-3 shrink-0" />` : ''}
                 ${(m.accountant || m.blankAccountant) ? `
-                  <div class="text-center min-w-[125px]">
-                    <div class="h-[54px] flex items-end justify-center mb-0.5">
-                      ${m.accountant ? `<img src="${NCSS_ACCOUNTANT_STAMP}" alt="Accountant Stamp" class="h-14 w-auto object-contain mx-auto" />` : ''}
+                  <div class="text-center min-w-[135px]">
+                    <div class="h-[56px] flex items-end justify-center mb-0.5 overflow-hidden">
+                      ${m.accountant ? `<img src="${NCSS_ACCOUNTANT_STAMP}" alt="Accountant Stamp" class="h-12 max-h-[52px] max-w-[135px] w-auto object-contain mx-auto" />` : ''}
                     </div>
                     <div class="text-[10px] font-bold text-slate-800 border-t border-slate-700 pt-0.5 uppercase">ACCOUNTANT</div>
                     <div class="text-[8.5px] text-slate-500">N.C.S.S. Pvt. Ltd. (OPC)</div>
                   </div>` : ''}
                 ${(m.ceo || m.blankCeo) ? `
                   <div class="text-center min-w-[155px]">
-                    <div class="h-[54px] flex items-end justify-center mb-0.5">
-                      ${m.ceo ? `<img src="${NCSS_CEO_STAMP}" alt="CEO Stamp" class="h-14 w-auto object-contain mx-auto" />` : ''}
+                    <div class="h-[56px] flex items-end justify-center mb-0.5 overflow-hidden">
+                      ${m.ceo ? `<img src="${NCSS_CEO_STAMP}" alt="CEO Stamp" class="h-12 max-h-[52px] max-w-[150px] w-auto object-contain mx-auto" />` : ''}
                     </div>
                     <div class="text-[10px] font-bold text-slate-900 border-t border-slate-800 pt-0.5 uppercase">CHIEF EXECUTIVE OFFICER</div>
                     <div class="text-[8.5px] text-slate-500">N.C.S.S. Pvt. Ltd. (OPC)</div>
                   </div>` : ''}
                 ${(m.signature || m.blankSignature) ? `
-                  <div class="text-center min-w-[150px]">
-                    <div class="h-[54px] flex items-end justify-center mb-0.5">
-                      ${m.signature ? `<img src="${NCSS_SIGNATURE}" alt="Authorized Signatory" class="h-13 w-auto object-contain mx-auto" />` : ''}
+                  <div class="text-center min-w-[155px]">
+                    <div class="h-[56px] flex items-end justify-center mb-0.5 overflow-hidden">
+                      ${m.signature ? `<img src="${NCSS_SIGNATURE}" alt="Authorized Signatory" class="h-12 max-h-[52px] max-w-[150px] w-auto object-contain mx-auto" />` : ''}
                     </div>
                     <div class="text-[10px] font-bold text-slate-900 border-t border-slate-800 pt-0.5 uppercase">AUTHORISED SIGNATORY</div>
                     <div class="text-[8.5px] text-slate-500">N.C.S.S. Pvt. Ltd. (OPC)</div>

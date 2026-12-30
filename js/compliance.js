@@ -1233,10 +1233,10 @@ function renderEcrGeneratorPage() {
           <input type="number" min="0" max="15000" step="1" value="${c.edliWages}" ${dis} onchange="updateEcrCell('${r.rowId}','edliWages',this.value)" class="w-20 px-1.5 py-1.5 rounded-lg bg-white dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs font-mono text-right ${disCls}" />
         </td>
         <td class="px-1.5 py-2 text-right">
-          <input type="number" min="0" step="1" value="${c.epfContri}" ${dis} onchange="updateEcrCell('${r.rowId}','epfContri',this.value)" class="w-18 px-1.5 py-1.5 rounded-lg bg-emerald-50/70 dark:bg-obsidian-950 border border-emerald-300 dark:border-emerald-500/40 text-xs font-mono font-bold text-right text-emerald-800 dark:text-emerald-300 ${disCls}" />
+          <input type="number" min="0" step="1" value="${c.epfContri}" ${dis} onchange="updateEcrCell('${r.rowId}','epfContri',this.value)" class="w-[72px] px-1.5 py-1.5 rounded-lg bg-emerald-50/70 dark:bg-obsidian-950 border border-emerald-300 dark:border-emerald-500/40 text-xs font-mono font-bold text-right text-emerald-800 dark:text-emerald-300 ${disCls}" />
         </td>
         <td class="px-1.5 py-2 text-right">
-          <input type="number" min="0" step="1" value="${c.epsContri}" ${dis} onchange="updateEcrCell('${r.rowId}','epsContri',this.value)" class="w-18 px-1.5 py-1.5 rounded-lg bg-blue-50/70 dark:bg-obsidian-950 border border-blue-300 dark:border-blue-500/40 text-xs font-mono font-bold text-right text-blue-800 dark:text-blue-300 ${disCls}" />
+          <input type="number" min="0" step="1" value="${c.epsContri}" ${dis} onchange="updateEcrCell('${r.rowId}','epsContri',this.value)" class="w-[72px] px-1.5 py-1.5 rounded-lg bg-blue-50/70 dark:bg-obsidian-950 border border-blue-300 dark:border-blue-500/40 text-xs font-mono font-bold text-right text-blue-800 dark:text-blue-300 ${disCls}" />
         </td>
         <td class="px-1.5 py-2 text-right">
           <input type="number" min="0" step="1" value="${c.epfEpsDiff}" ${dis} onchange="updateEcrCell('${r.rowId}','epfEpsDiff',this.value)" class="w-16 px-1.5 py-1.5 rounded-lg bg-purple-50/70 dark:bg-obsidian-950 border border-purple-300 dark:border-purple-500/40 text-xs font-mono font-bold text-right text-purple-800 dark:text-purple-300 ${disCls}" />
@@ -2738,8 +2738,10 @@ function renderEsicGeneratorPage() {
 }
 
 function setHeader(title, subtitle) {
-  document.getElementById('page-title').textContent = title;
-  document.getElementById('page-subtitle').textContent = subtitle;
+  const tEl = document.getElementById('page-title');
+  const sEl = document.getElementById('page-subtitle');
+  if (tEl) { tEl.textContent = title; tEl.title = title; }
+  if (sEl) { sEl.textContent = subtitle; sEl.title = subtitle; }
 }
 function openModal(id) {
   document.getElementById(id).classList.remove('hidden');

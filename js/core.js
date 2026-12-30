@@ -1170,10 +1170,10 @@ function updateCloudStatusBadge(mode, text, detailMsg = '') {
 
   const shimmerBar = document.getElementById('ncss-sync-shimmer-bar');
   if (shimmerBar) shimmerBar.classList.toggle('hidden', mode !== 'syncing');
-  const inner = `<span class="w-2 h-2 rounded-full ${colors.dot}"></span><span>${text}</span>`;
+  const inner = `<span class="w-2 h-2 rounded-full shrink-0 ${colors.dot}"></span><span>${text}</span>`;
   const topPill = document.getElementById('cloud-sync-pill');
   if (topPill) {
-    topPill.className = `px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${colors.cls}`;
+    topPill.className = `px-2.5 xl:px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${colors.cls}`;
     topPill.innerHTML = inner;
   }
   const loginPill = document.getElementById('login-cloud-status');
