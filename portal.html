@@ -1059,20 +1059,23 @@
           </div>
           <div id="inv-future-month-warning" class="hidden p-3 rounded-xl bg-red-50 dark:bg-crimson-600/20 border-2 border-red-400 dark:border-crimson-500 text-xs text-red-800 dark:text-red-200 font-semibold leading-snug"></div>
 
-          <!-- 2-Type Invoice Format Selector (Type 1: Executive Current | Type 2: Tally Classic Grid - No QR) -->
+          <!-- 2-Option Invoice Type Selector (1. Non-GST Normal Bill — No GSTIN, No Remarks | 2. GST Tally Tax Invoice — With GSTIN) -->
           <div class="p-2.5 rounded-xl bg-slate-100 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">Invoice Format / Design Type</span>
-              <span id="inv-format-badge-lbl" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-gold-400/20 text-amber-800 dark:text-gold-400">Type 1</span>
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">Select Invoice Type</span>
+              <span id="inv-format-badge-lbl" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-gold-400/20 text-amber-800 dark:text-gold-400">Non-GST • Normal</span>
             </div>
             <div class="grid grid-cols-2 gap-1.5 text-[11px] font-bold">
-              <button type="button" id="inv-fmt-btn-executive" onclick="setInvoiceFormat('executive')" class="py-2 px-2.5 rounded-lg bg-amber-500 text-obsidian-950 shadow transition">
-                Type 1: Executive (Current)
+              <button type="button" id="inv-fmt-btn-executive" onclick="setInvoiceFormat('executive', true)" class="py-2 px-2.5 rounded-lg bg-amber-500 text-obsidian-950 shadow transition">
+                1. Non-GST (Normal Bill)
               </button>
-              <button type="button" id="inv-fmt-btn-tally" onclick="setInvoiceFormat('tally')" class="py-2 px-2.5 rounded-lg bg-white dark:bg-obsidian-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">
-                Type 2: Tally Classic (Grid)
+              <button type="button" id="inv-fmt-btn-tally" onclick="setInvoiceFormat('tally', true)" class="py-2 px-2.5 rounded-lg bg-white dark:bg-obsidian-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">
+                2. GST (Tally Invoice)
               </button>
             </div>
+            <p class="text-[9.5px] text-slate-500 dark:text-slate-400 leading-tight">
+              <strong>Non-GST:</strong> Clean normal bill without GSTIN or Remarks &bull; <strong>GST:</strong> Official Tally Tax Invoice with Company &amp; Buyer GSTIN.
+            </p>
           </div>
 
           <!-- Smart Reference Status Strip (Previous Invoice Wages + GST Seq + Attendance Sync) -->
@@ -1119,7 +1122,7 @@
               <textarea id="inv-ed-to" rows="2" oninput="refreshInvoicePreview()" placeholder="e.g., Pace Digitek Limited&#10;M2-40 S K Puri Patna, Patna, PIN: 800001" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs"></textarea>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <div>
+              <div id="inv-ed-buyer-gstin-box">
                 <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Buyer GSTIN / UIN</label>
                 <input id="inv-ed-client-gstin" type="text" oninput="refreshInvoicePreview()" placeholder="e.g., 10AAECP2697K1ZA" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs font-mono uppercase" />
               </div>
@@ -1137,7 +1140,7 @@
                 <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Description of Goods / Services</label>
                 <textarea id="inv-ed-desc" rows="2" oninput="refreshInvoicePreview()" placeholder="Providing Security Services at Site (NOV-2026)" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-slate-700 text-xs"></textarea>
               </div>
-              <div>
+              <div id="inv-ed-hsn-box">
                 <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">HSN / SAC</label>
                 <input id="inv-ed-hsn" type="text" oninput="refreshInvoicePreview()" value="998522" placeholder="998522" class="w-full px-2.5 py-2 rounded-lg bg-white dark:bg-obsidian-900 border border-amber-400 text-xs font-mono font-bold text-center" />
               </div>
@@ -1197,7 +1200,7 @@
                   <input id="inv-ed-ss-wage" type="number" min="0" step="any" oninput="refreshInvoicePreview()" class="w-full px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-obsidian-900 border border-amber-400 text-xs font-mono font-bold" />
                 </div>
               </div>
-              <div class="grid grid-cols-2 gap-2">
+              <div id="inv-ed-ss-extra-row" class="grid grid-cols-2 gap-2">
                 <select id="inv-ed-ss-shift" onchange="refreshInvoicePreview()" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold">
                   <option value="">Shift / Timing: Hide</option>
                   <option value="8 Hrs Shift">8 Hrs Shift</option>
@@ -1225,7 +1228,7 @@
                   <input id="inv-ed-sg-wage" type="number" min="0" step="any" oninput="refreshInvoicePreview()" class="w-full px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-obsidian-900 border border-amber-400 text-xs font-mono font-bold" />
                 </div>
               </div>
-              <div class="grid grid-cols-2 gap-2">
+              <div id="inv-ed-sg-extra-row" class="grid grid-cols-2 gap-2">
                 <select id="inv-ed-sg-shift" onchange="refreshInvoicePreview()" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold">
                   <option value="">Shift / Timing: Hide</option>
                   <option value="8 Hrs Shift">8 Hrs Shift</option>

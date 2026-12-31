@@ -55,7 +55,7 @@ function buildSmartNewInvoicePayload(siteId, month, sheetOverride = null) {
 
   return {
     id: '',
-    invoiceFormat: prevInv?.invoiceFormat || 'executive',
+    invoiceFormat: gstOn ? 'tally' : 'executive',
     billNo: generateNextInvoiceBillNo(gstOn, month),
     date: today.toLocaleDateString('en-GB'),
     siteId,
@@ -286,9 +286,10 @@ function populateInvoiceEditor(inv) {
   invMonthEl.max = getMaxAllowedCreationMonth();
   invMonthEl.value = inv.month || ymString(getTodayDate());
   updateInvoiceFutureMonthWarning(invMonthEl.value);
+  const initFmt = inv.gstApplied ? 'tally' : (inv.invoiceFormat === 'tally' ? 'tally' : 'executive');
   const fmtEl = document.getElementById('inv-ed-format');
-  if (fmtEl) fmtEl.value = inv.invoiceFormat || 'executive';
-  updateInvoiceFormatButtonsUI(inv.invoiceFormat || 'executive');
+  if (fmtEl) fmtEl.value = initFmt;
+  updateInvoiceFormatButtonsUI(initFmt);
   const dimSel = document.getElementById('inv-ed-days-in-month');
   const clampedDim = Math.min(31, Math.max(24, Number(inv.daysInMonth) || 30));
   dimSel.value = String(clampedDim);
@@ -359,9 +360,47 @@ function populateInvoiceEditor(inv) {
   refreshInvoicePreview(Boolean(inv.approved), inv.approvedBy || null);
 }
 
+function syncNonGstEditorFieldVisibility(isGst) {
+  const showGstFields = Boolean(isGst);
+  document.getElementById('inv-ed-gst-breakdown')?.classList.toggle('hidden', !showGstFields);
+  document.getElementById('inv-ed-buyer-gstin-box')?.classList.toggle('hidden', !showGstFields);
+  document.getElementById('inv-ed-hsn-box')?.classList.toggle('hidden', !showGstFields);
+  // Hide Remarks inputs on Non-GST Bill so the Shift selector expands cleanly
+  const ssRem = document.getElementById('inv-ed-ss-remarks');
+  const sgRem = document.getElementById('inv-ed-sg-remarks');
+  const ssRow = document.getElementById('inv-ed-ss-extra-row');
+  const sgRow = document.getElementById('inv-ed-sg-extra-row');
+  if (ssRem) ssRem.classList.toggle('hidden', !showGstFields);
+  if (sgRem) sgRem.classList.toggle('hidden', !showGstFields);
+  if (ssRow) {
+    ssRow.classList.toggle('grid-cols-2', showGstFields);
+    ssRow.classList.toggle('grid-cols-1', !showGstFields);
+  }
+  if (sgRow) {
+    sgRow.classList.toggle('grid-cols-2', showGstFields);
+    sgRow.classList.toggle('grid-cols-1', !showGstFields);
+  }
+}
+
 function toggleInvoiceGstControls(fromUser = false) {
-  const on = document.getElementById('inv-ed-gst-applied').checked;
-  document.getElementById('inv-ed-gst-breakdown').classList.toggle('hidden', !on);
+  const on = Boolean(document.getElementById('inv-ed-gst-applied')?.checked);
+  const fmtEl = document.getElementById('inv-ed-format');
+  if (fromUser) {
+    // Sync 2-option Invoice Type cleanly: GST ON -> Tally GST Invoice | GST OFF -> Non-GST Normal Bill
+    const targetFmt = on ? 'tally' : 'executive';
+    if (fmtEl) fmtEl.value = targetFmt;
+    updateInvoiceFormatButtonsUI(targetFmt);
+    if (on) {
+      const cg = document.getElementById('inv-ed-cgst-on');
+      const sg = document.getElementById('inv-ed-sgst-on');
+      const ig = document.getElementById('inv-ed-igst-on');
+      if (cg && sg && ig && !cg.checked && !sg.checked && !ig.checked) {
+        cg.checked = true;
+        sg.checked = true;
+      }
+    }
+  }
+  syncNonGstEditorFieldVisibility(on);
   const invId = document.getElementById('inv-ed-id')?.value || '';
   const siteId = document.getElementById('inv-ed-site-id')?.value || '';
   const month = document.getElementById('inv-ed-month')?.value || ymString(getTodayDate());
@@ -386,16 +425,34 @@ function updateInvoiceFormatButtonsUI(fmt = 'executive') {
   }
   if (b2) {
     b2.className = isTally
-      ? 'py-2 px-2.5 rounded-lg bg-amber-500 text-obsidian-950 shadow transition'
-      : 'py-2 px-2.5 rounded-lg bg-white dark:bg-obsidian-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition';
+      ? 'py-2 px-2.5 rounded-lg bg-blue-600 text-white shadow transition'
+      : 'py-2 px-2.5 rounded-lg bg-white dark:bg-obsidian-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition';
   }
-  if (lbl) lbl.textContent = isTally ? 'Type 2 • Tally Classic' : 'Type 1 • Executive';
+  if (lbl) {
+    lbl.textContent = isTally ? 'GST • Tally Invoice' : 'Non-GST • Normal Bill';
+    lbl.className = isTally
+      ? 'text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300'
+      : 'text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-gold-400/20 text-amber-800 dark:text-gold-400';
+  }
 }
 
-function setInvoiceFormat(fmt) {
+function setInvoiceFormat(fmt, fromUser = true) {
+  const isTally = (fmt === 'tally');
   const el = document.getElementById('inv-ed-format');
-  if (el) el.value = (fmt === 'tally' ? 'tally' : 'executive');
-  updateInvoiceFormatButtonsUI(fmt);
+  if (el) el.value = isTally ? 'tally' : 'executive';
+  const gstCb = document.getElementById('inv-ed-gst-applied');
+  if (gstCb) gstCb.checked = isTally;
+  if (isTally) {
+    const cg = document.getElementById('inv-ed-cgst-on');
+    const sg = document.getElementById('inv-ed-sgst-on');
+    const ig = document.getElementById('inv-ed-igst-on');
+    if (cg && sg && ig && !cg.checked && !sg.checked && !ig.checked) {
+      cg.checked = true;
+      sg.checked = true;
+    }
+  }
+  updateInvoiceFormatButtonsUI(isTally ? 'tally' : 'executive');
+  toggleInvoiceGstControls(fromUser);
   refreshInvoicePreview();
 }
 
@@ -680,7 +737,7 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
                   </div>
                   <div class="text-[10px] mt-0.5">RO:- Rattubigha Chowk, Dalmianagar, Dehri, Bihar-821305</div>
                   <div class="flex items-center justify-between gap-2 text-[10px] font-semibold mt-0.5">
-                    <span>GST:- <span class="font-mono font-bold">${escapeHtml(inv.bank.companyGstin || '10AAECN7156K1ZG')}</span></span>
+                    <span>${inv.gstApplied ? `GST:- <span class="font-mono font-bold">${escapeHtml(inv.bank.companyGstin || '10AAECN7156K1ZG')}</span>` : ''}</span>
                     <span class="font-bold">PSARA</span>
                   </div>
                   <div class="text-[10px] font-mono">${escapeHtml(inv.bank.psaraNo || '04/2017(2)2005')}</div>
@@ -696,7 +753,7 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
                 <div class="p-2 min-h-[78px]">
                   <div class="text-[9.5px] text-slate-600">Buyer (Bill to)</div>
                   <div class="text-[10px] leading-snug mt-0.5">${buyerLinesHtml || '<span class="text-slate-400">—</span>'}</div>
-                  ${inv.clientGstin ? `<div class="text-[10px] mt-1">GSTIN/UIN : <strong class="font-mono">${escapeHtml(inv.clientGstin)}</strong></div>` : ''}
+                  ${inv.gstApplied && inv.clientGstin ? `<div class="text-[10px] mt-1">GSTIN/UIN : <strong class="font-mono">${escapeHtml(inv.clientGstin)}</strong></div>` : ''}
                   ${inv.buyerState ? `<div class="text-[10px]">State Name : <strong>${escapeHtml(inv.buyerState)}</strong></div>` : ''}
                 </div>
               </td>
@@ -943,8 +1000,76 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
     return;
   }
 
+  // Build Right-Side Summary Rows Dynamically (NEVER show same Total/Sub-Total number twice!)
+  const execSummaryRows = [];
+  if (!inv.gstApplied) {
+    // Non-GST Normal Bill: Clean & concise — if no Service Charge, show ONLY ONE SUB-TOTAL row!
+    if (t.serviceAmt > 0) {
+      execSummaryRows.push(`
+        <td colspan="2" class="px-2.5 py-1.5 font-bold text-center text-[10.5px] text-slate-700">SUB-TOTAL</td>
+        <td class="px-2.5 py-1.5 font-mono font-bold text-right text-[11px]">${fmtRound0(t.subTotal)}</td>`);
+      execSummaryRows.push(`
+        <td colspan="2" class="px-2.5 py-1.5 font-bold text-center text-[10.5px] text-slate-700">SERVICE CHARGE @ ${inv.servicePct}%</td>
+        <td class="px-2.5 py-1.5 font-mono font-bold text-right text-[11px]">${fmtRound0(t.serviceAmt)}</td>`);
+      if (t.roundOff !== 0) {
+        execSummaryRows.push(`
+          <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-600">ROUND OFF</td>
+          <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmtRound0(t.roundOff)}</td>`);
+      }
+      execSummaryRows.push(`
+        <td colspan="2" class="px-2.5 py-2.5 font-display text-sm font-bold text-center tracking-widest ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">GRAND TOTAL</td>
+        <td class="px-2.5 py-2.5 font-mono font-extrabold text-right text-sm ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">₹${fmtRound0(t.grandTotal)}</td>`);
+    } else {
+      if (t.roundOff !== 0) {
+        execSummaryRows.push(`
+          <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-600">ROUND OFF</td>
+          <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmtRound0(t.roundOff)}</td>`);
+      }
+      execSummaryRows.push(`
+        <td colspan="2" class="px-2.5 py-3 font-display text-sm font-bold text-center tracking-widest ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">SUB-TOTAL</td>
+        <td class="px-2.5 py-3 font-mono font-extrabold text-right text-base ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">₹${fmtRound0(t.grandTotal)}</td>`);
+    }
+  } else {
+    // Fallback if GST is enabled in executive format
+    execSummaryRows.push(`
+      <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-700">SUB-TOTAL</td>
+      <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.subTotal)}</td>`);
+    if (t.serviceAmt > 0) {
+      execSummaryRows.push(`
+        <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-700">SERVICE CHARGE @ ${inv.servicePct}%</td>
+        <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.serviceAmt)}</td>`);
+    }
+    if (inv.cgstOn) {
+      execSummaryRows.push(`
+        <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px]">CGST @ ${inv.cgstRate}%</td>
+        <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.cgstAmt)}</td>`);
+    }
+    if (inv.sgstOn) {
+      execSummaryRows.push(`
+        <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px]">SGST @ ${inv.sgstRate}%</td>
+        <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.sgstAmt)}</td>`);
+    }
+    if (inv.igstOn) {
+      execSummaryRows.push(`
+        <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px]">IGST @ ${inv.igstRate}%</td>
+        <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.igstAmt)}</td>`);
+    }
+    if (t.roundOff !== 0) {
+      execSummaryRows.push(`
+        <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-600">ROUND OFF</td>
+        <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmtRound0(t.roundOff)}</td>`);
+    }
+    execSummaryRows.push(`
+      <td colspan="2" class="px-2.5 py-2 font-display text-sm font-bold text-center tracking-widest ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">GRAND TOTAL</td>
+      <td class="px-2.5 py-2 font-mono font-extrabold text-right text-sm ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">₹${fmtRound0(t.grandTotal)}</td>`);
+  }
+
+  const execBankRowSpan = execSummaryRows.length;
+  const execFirstRightRow = execSummaryRows[0] || '';
+  const execRestRightRows = execSummaryRows.slice(1).map(r => `<tr>${r}</tr>`).join('');
+
   document.getElementById('invoice-print-area').innerHTML = `
-    <!-- Premium Executive Official N.C.S.S. Invoice (Single-Page A4 Compact Layout) -->
+    <!-- Option 1: Non-GST Normal Bill (Zero GSTIN on Top, Zero Remarks Column, Single Clean SUB-TOTAL) -->
     <div id="invoice-a4-sheet" class="border-2 border-slate-900 rounded-xl overflow-hidden shadow-sm bg-white text-slate-900 ${isGray ? 'ncss-grayscale-mode' : ''}">
       <!-- Top Compliance Ribbon -->
       <div class="${isGray ? 'bg-white text-slate-900 border-b-2 border-slate-900' : 'bg-[#0B1120] text-white border-b-[3px] border-[#D4AF37]'} px-4 py-1.5 flex items-center justify-between text-[9.5px] font-mono">
@@ -953,7 +1078,7 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
         <span class="tracking-wide ${isGray ? 'text-slate-700 font-semibold' : 'text-slate-300'}">UNDER PASARA ${escapeHtml(inv.bank.psaraNo || 'BIH/10/7(2)2005')}</span>
       </div>
 
-      <!-- Premium Single-Line Letterhead -->
+      <!-- Premium Single-Line Letterhead (NO GSTIN on Non-GST Bill!) -->
       <div class="px-3 py-2 ${isGray ? 'bg-white' : 'bg-gradient-to-r from-amber-50/70 via-white to-amber-50/70'} border-b-2 border-slate-900 flex items-center gap-3">
         <div class="w-20 h-20 rounded-full bg-white p-1 border-2 ${isGray ? 'border-slate-700' : 'border-[#D4AF37]'} shadow flex items-center justify-center shrink-0">
           <img src="${NCSS_LOGO}" alt="N.C.S.S." class="w-full h-full object-contain ${isGray ? 'grayscale' : ''}" />
@@ -969,7 +1094,7 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
           <p class="text-[9.5px] font-semibold text-slate-800 mt-0.5">
             CONTACT: <span class="font-mono font-bold">9162376522, 9097806695, 7654611433</span> &nbsp;&bull;&nbsp;
             E-mail: <span class="font-bold text-slate-900 underline ${isGray ? 'decoration-slate-500' : 'decoration-amber-500/70'}">ncss.rkgroupdlm@gmail.com</span>
-            ${inv.bank.companyGstin ? ` &nbsp;&bull;&nbsp; GSTIN: <span class="font-mono font-bold text-slate-900">${escapeHtml(inv.bank.companyGstin)}</span>` : ''}
+            ${inv.gstApplied && inv.bank.companyGstin ? ` &nbsp;&bull;&nbsp; GSTIN: <span class="font-mono font-bold text-slate-900">${escapeHtml(inv.bank.companyGstin)}</span>` : ''}
           </p>
         </div>
       </div>
@@ -981,10 +1106,11 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
             <td class="w-[36%] p-2.5 align-top bg-slate-50/50 text-[10.5px] leading-snug">
               <div class="text-[9px] font-extrabold uppercase tracking-wider ${isGray ? 'text-slate-700' : 'text-amber-700'} mb-0.5">BUYER (BILL TO)</div>
               <div class="uppercase leading-snug">${buyerLinesHtml || '<span class="text-slate-400">—</span>'}</div>
+              ${(inv.gstApplied && inv.clientGstin) || inv.buyerState ? `
               <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                ${inv.clientGstin ? `<span class="inline-block px-1.5 py-0.5 rounded ${isGray ? 'bg-slate-100 border border-slate-400 text-slate-900' : 'bg-blue-50 border border-blue-200 text-blue-900'} text-[9px] font-mono font-bold">GSTIN: ${escapeHtml(inv.clientGstin)}</span>` : ''}
+                ${inv.gstApplied && inv.clientGstin ? `<span class="inline-block px-1.5 py-0.5 rounded ${isGray ? 'bg-slate-100 border border-slate-400 text-slate-900' : 'bg-blue-50 border border-blue-200 text-blue-900'} text-[9px] font-mono font-bold">GSTIN: ${escapeHtml(inv.clientGstin)}</span>` : ''}
                 ${inv.buyerState ? `<span class="text-[9px] font-semibold text-slate-600">State: <strong class="text-slate-800">${escapeHtml(inv.buyerState)}</strong></span>` : ''}
-              </div>
+              </div>` : ''}
             </td>
             <td class="w-[34%] p-2.5 align-top bg-white text-[10.5px] leading-snug">
               <div class="text-[9px] font-extrabold uppercase tracking-wider ${isGray ? 'text-slate-700' : 'text-indigo-700'} mb-0.5">CONSIGNEE (SHIP TO)</div>
@@ -995,7 +1121,7 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
                 <tbody>
                   <tr>
                     <td class="px-2.5 py-1.5 border-0 border-b border-slate-800 text-center font-bold">
-                      <span class="text-slate-500 uppercase text-[9px] mr-1">Invoice No:</span>
+                      <span class="text-slate-500 uppercase text-[9px] mr-1">${inv.gstApplied ? 'Invoice No:' : 'Bill No:'}</span>
                       <span class="font-mono text-slate-950">${escapeHtml(inv.billNo)}</span>
                     </td>
                   </tr>
@@ -1023,80 +1149,69 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
         </tbody>
       </table>
 
-      <!-- Description of Goods / Services & HSN/SAC Strip -->
+      <!-- Description of Services Strip -->
       <table class="ncss-bill-table w-full border-collapse text-slate-900 -mt-[1px]">
         <tbody>
           <tr class="bg-slate-50/90 text-[10.5px]">
-            <td class="w-[76%] px-3 py-1.5">
-              <span class="text-[9px] font-extrabold uppercase tracking-wider text-slate-500 mr-1.5">Description of Goods / Services:</span>
+            <td class="${inv.gstApplied ? 'w-[76%]' : 'w-full'} px-3 py-1.5">
+              <span class="text-[9px] font-extrabold uppercase tracking-wider text-slate-500 mr-1.5">Description of Services:</span>
               <span class="font-bold text-slate-950">${escapeHtml(descText)}</span>
             </td>
+            ${inv.gstApplied ? `
             <td class="w-[24%] px-3 py-1.5 text-center ${isGray ? 'bg-slate-100' : 'bg-amber-50/70'}">
               <span class="text-[9px] font-extrabold uppercase tracking-wider ${isGray ? 'text-slate-700' : 'text-amber-800'} mr-1">HSN / SAC:</span>
               <span class="font-mono font-extrabold text-slate-950 text-[11px]">${escapeHtml(inv.hsnCode || '998522')}</span>
-            </td>
+            </td>` : ''}
           </tr>
         </tbody>
       </table>
 
-      <!-- Main Unified Official Bill Table -->
+      <!-- Main Unified 6-Column Official Bill Table (NO REMARKS Column, NO Duplicate Total/Sub-Total!) -->
       <table class="ncss-bill-table w-full border-collapse text-slate-900 -mt-[1px]">
         <tbody>
-          <!-- Column Headers -->
+          <!-- Column Headers (6 Clean Columns) -->
           <tr class="${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-white'} text-[9.5px] font-bold uppercase tracking-wider text-center">
-            <th class="px-1.5 py-2 w-[11%]">NO. OF<br/>PERSONS</th>
-            <th class="px-1.5 py-2 w-[11%]">RANK</th>
-            <th class="px-1.5 py-2 w-[14%]">NO. OF<br/>WORK DAYS</th>
-            <th class="px-1.5 py-2 w-[14%]">WAGES PER<br/>DAY (₹)</th>
-            <th class="px-1.5 py-2 w-[16%]">WAGES PER<br/>MONTH (₹)</th>
-            <th class="px-1.5 py-2 w-[19%]">TOTAL<br/>(Rs.)</th>
-            <th class="px-1.5 py-2 w-[15%]">REMARKS</th>
+            <th class="px-1.5 py-2 w-[12%]">NO. OF<br/>PERSONS</th>
+            <th class="px-1.5 py-2 w-[13%]">RANK</th>
+            <th class="px-1.5 py-2 w-[16%]">NO. OF<br/>WORK DAYS</th>
+            <th class="px-1.5 py-2 w-[17%]">WAGES PER<br/>DAY (₹)</th>
+            <th class="px-1.5 py-2 w-[19%]">WAGES PER<br/>MONTH (₹)</th>
+            <th class="px-1.5 py-2 w-[23%]">TOTAL<br/>(Rs.)</th>
           </tr>
 
           <!-- Row 1: S/S -->
           <tr class="text-[11px] font-bold text-center bg-white">
-            <td class="px-2 py-2 font-mono text-slate-900">${inv.ssPersons}</td>
-            <td class="px-2 py-2 ${isGray ? 'bg-slate-100 text-slate-950' : 'bg-purple-50/70 text-purple-950'} leading-tight"><div>S/S</div>${inv.ssShift ? `<div class="text-[8.5px] font-semibold ${isGray ? 'text-slate-600' : 'text-purple-700'} mt-0.5">${escapeHtml(inv.ssShift)}</div>` : ''}</td>
-            <td class="px-2 py-2 font-mono">${inv.ssDays}</td>
-            <td class="px-2 py-2 font-mono text-slate-700">${fmtRound0(t.ssPerDay)}</td>
-            <td class="px-2 py-2 font-mono text-slate-800">${fmtRound0(inv.ssWage)}</td>
-            <td class="px-2 py-2 font-mono text-right pr-2.5 text-slate-900">${fmtRound0(t.ssTotal)}</td>
-            <td class="px-2 py-2 text-[9.5px] font-normal text-slate-600">${escapeHtml(inv.ssRemarks || '')}</td>
+            <td class="px-2 py-2.5 font-mono text-slate-900">${inv.ssPersons}</td>
+            <td class="px-2 py-2.5 ${isGray ? 'bg-slate-100 text-slate-950' : 'bg-purple-50/70 text-purple-950'} leading-tight"><div>S/S</div>${inv.ssShift ? `<div class="text-[8.5px] font-semibold ${isGray ? 'text-slate-600' : 'text-purple-700'} mt-0.5">${escapeHtml(inv.ssShift)}</div>` : ''}</td>
+            <td class="px-2 py-2.5 font-mono">${inv.ssDays}</td>
+            <td class="px-2 py-2.5 font-mono text-slate-700">${fmtRound0(t.ssPerDay)}</td>
+            <td class="px-2 py-2.5 font-mono text-slate-800">${fmtRound0(inv.ssWage)}</td>
+            <td class="px-2.5 py-2.5 font-mono text-right text-slate-900">${fmtRound0(t.ssTotal)}</td>
           </tr>
 
           <!-- Row 2: S/G -->
           <tr class="text-[11px] font-bold text-center bg-slate-50/40">
-            <td class="px-2 py-2 font-mono text-slate-900">${inv.sgPersons}</td>
-            <td class="px-2 py-2 ${isGray ? 'bg-slate-50 text-slate-950' : 'bg-blue-50/70 text-blue-950'} leading-tight"><div>S/G</div>${inv.sgShift ? `<div class="text-[8.5px] font-semibold ${isGray ? 'text-slate-600' : 'text-blue-700'} mt-0.5">${escapeHtml(inv.sgShift)}</div>` : ''}</td>
-            <td class="px-2 py-2 font-mono">${inv.sgDays}</td>
-            <td class="px-2 py-2 font-mono text-slate-700">${fmtRound0(t.sgPerDay)}</td>
-            <td class="px-2 py-2 font-mono text-slate-800">${fmtRound0(inv.sgWage)}</td>
-            <td class="px-2 py-2 font-mono text-right pr-2.5 text-slate-900">${fmtRound0(t.sgTotal)}</td>
-            <td class="px-2 py-2 text-[9.5px] font-normal text-slate-600">${escapeHtml(inv.sgRemarks || '')}</td>
+            <td class="px-2 py-2.5 font-mono text-slate-900">${inv.sgPersons}</td>
+            <td class="px-2 py-2.5 ${isGray ? 'bg-slate-50 text-slate-950' : 'bg-blue-50/70 text-blue-950'} leading-tight"><div>S/G</div>${inv.sgShift ? `<div class="text-[8.5px] font-semibold ${isGray ? 'text-slate-600' : 'text-blue-700'} mt-0.5">${escapeHtml(inv.sgShift)}</div>` : ''}</td>
+            <td class="px-2 py-2.5 font-mono">${inv.sgDays}</td>
+            <td class="px-2 py-2.5 font-mono text-slate-700">${fmtRound0(t.sgPerDay)}</td>
+            <td class="px-2 py-2.5 font-mono text-slate-800">${fmtRound0(inv.sgWage)}</td>
+            <td class="px-2.5 py-2.5 font-mono text-right text-slate-900">${fmtRound0(t.sgTotal)}</td>
           </tr>
 
-          <!-- Row 3: Staff & Work Days Total -->
+          <!-- Row 3: Staff & Work Days Count Total -->
           <tr class="text-[11px] font-bold text-center bg-slate-100/80">
             <td class="px-2 py-1.5 font-mono">${totalPersons}</td>
             <td class="px-2 py-1.5 uppercase tracking-wide">TOTAL</td>
             <td class="px-2 py-1.5 font-mono">${totalDays}</td>
             <td class="px-2 py-1.5"></td>
             <td class="px-2 py-1.5"></td>
-            <td class="px-2 py-1.5"></td>
-            <td class="px-2 py-1.5"></td>
+            <td class="px-2.5 py-1.5"></td>
           </tr>
 
-          <!-- Row 4: Sub-total Bar -->
-          <tr class="text-[11px] font-extrabold ${isGray ? 'bg-slate-100' : 'bg-amber-50/90'}">
-            <td colspan="3" class="px-3 py-1.5 text-center uppercase tracking-wider ${isGray ? 'text-slate-950' : 'text-amber-950'}">SUB-TOTAL</td>
-            <td colspan="2" class="px-3 py-1.5"></td>
-            <td class="px-2.5 py-1.5 font-mono text-right text-slate-900">${fmtRound0(t.subTotal)}</td>
-            <td class="px-2 py-1.5"></td>
-          </tr>
-
-          <!-- Bottom Split: Left = BANK DETAILS, Right = Service Charge + GST + Round Off + Grand Total -->
+          <!-- Bottom Split: Left = BANK DETAILS, Right = Single Clean SUB-TOTAL (No Duplicate Total!) -->
           <tr>
-            <td colspan="3" rowspan="${bankRowSpan}" class="p-3 align-middle bg-slate-50/80">
+            <td colspan="3" rowspan="${execBankRowSpan}" class="p-3 align-middle bg-slate-50/80">
               ${inv.showBankDetails !== false ? `
               <div class="pl-2.5 border-l-[3px] ${isGray ? 'border-slate-700' : 'border-[#D4AF37]'}">
                 <div class="font-display text-sm font-bold uppercase tracking-wider text-[#0B1120] mb-1.5">BANK DETAILS</div>
@@ -1115,42 +1230,13 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
                 <div class="text-[9.5px] text-slate-500 font-mono">Contact: 9162376522, 9097806695</div>
               </div>`}
             </td>
-            <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-700">TOTAL</td>
-            <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.subTotal)}</td>
-            <td class="px-2 py-1"></td>
+            ${execFirstRightRow}
           </tr>
-          <tr>
-            <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-700">SERVICE CHARGE @ ${inv.servicePct}%</td>
-            <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.serviceAmt)}</td>
-            <td class="px-2 py-1"></td>
-          </tr>
-          <tr>
-            <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] bg-slate-50 text-slate-800">TAXABLE TOTAL</td>
-            <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px] bg-slate-50">${fmtRound0(t.taxableTotal)}</td>
-            <td class="px-2 py-1 bg-slate-50"></td>
-          </tr>
-
-          ${taxRowsHtml}
-
-          <tr>
-            <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] bg-slate-50 text-slate-800">TOTAL</td>
-            <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px] bg-slate-50">${fmtRound0(t.preRoundTotal)}</td>
-            <td class="px-2 py-1 bg-slate-50"></td>
-          </tr>
-          <tr>
-            <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-600">ROUND OFF</td>
-            <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmtRound0(t.roundOff)}</td>
-            <td class="px-2 py-1"></td>
-          </tr>
-          <tr class="${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-white'}">
-            <td colspan="2" class="px-2.5 py-2 font-display text-sm font-bold text-center tracking-widest ${isGray ? 'text-slate-950' : 'text-[#F5B82E]'}">GRAND TOTAL</td>
-            <td class="px-2.5 py-2 font-mono font-extrabold text-right text-sm ${isGray ? 'text-slate-950' : 'text-[#F5B82E]'}">₹${fmtRound0(t.grandTotal)}</td>
-            <td class="px-2 py-2"></td>
-          </tr>
+          ${execRestRightRows}
 
           <!-- Rupees in Words -->
           <tr>
-            <td colspan="7" class="px-3 py-2 text-center text-[11px] font-bold ${isGray ? 'bg-slate-100' : 'bg-gradient-to-r from-amber-50 via-amber-100/60 to-amber-50'} text-slate-900">
+            <td colspan="6" class="px-3 py-2 text-center text-[11px] font-bold ${isGray ? 'bg-slate-100' : 'bg-gradient-to-r from-amber-50 via-amber-100/60 to-amber-50'} text-slate-900">
               <span class="uppercase text-[9.5px] tracking-wider ${isGray ? 'text-slate-700' : 'text-amber-800'} mr-1">Rupees in Words:</span>
               <span class="italic">${numberToIndianWords(t.grandTotal)}</span>
             </td>
@@ -1437,7 +1523,7 @@ function renderInvoicesModule() {
         <td class="px-4 py-3">
           <div class="font-mono font-bold text-slate-900 dark:text-white">${escapeHtml(inv.billNo)}</div>
           <div class="flex items-center gap-1 mt-0.5 flex-wrap">
-            <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${inv.invoiceFormat === 'tally' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300' : 'bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400'}">${inv.invoiceFormat === 'tally' ? 'Type 2 • Tally' : 'Type 1 • Executive'}</span>
+            <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${inv.invoiceFormat === 'tally' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300' : 'bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400'}">${inv.invoiceFormat === 'tally' ? 'GST • Tally' : 'Non-GST • Normal'}</span>
             ${inv.date ? `<span class="text-[9.5px] font-mono text-slate-400">${escapeHtml(inv.date)}</span>` : ''}
           </div>
         </td>
