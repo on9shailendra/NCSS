@@ -186,7 +186,8 @@ function openInvoiceEditorFromSheet(sheetId) {
 }
 
 function openInvoiceForSiteAndMonth(siteId = '', month = '') {
-  const targetSiteId = (siteId && siteId !== 'ALL') ? siteId : (state.sites[0]?.id || '');
+  const accSites = getAccessibleSites();
+  const targetSiteId = (siteId && siteId !== 'ALL' && accSites.some(s => s.id === siteId)) ? siteId : (accSites[0]?.id || '');
   const targetMonth = (month && month !== 'ALL') ? month : ymString(getTodayDate());
   if (!targetSiteId) {
     showToast('Please add at least one Client Site first.', 'error');
@@ -272,12 +273,14 @@ function populateInvoiceEditor(inv) {
   document.getElementById('inv-ed-id').value = inv.id || '';
   const siteSel = document.getElementById('inv-ed-site-id');
   if (siteSel) {
-    const opts = (state.sites || []).map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.city)})</option>`);
-    if (inv.siteId && !(state.sites || []).some(s => s.id === inv.siteId)) {
-      opts.unshift(`<option value="${escapeHtml(inv.siteId)}">Archived Site (${escapeHtml(inv.siteId)})</option>`);
+    const accSites = getAccessibleSites();
+    const opts = accSites.map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.city)})</option>`);
+    if (inv.siteId && !accSites.some(s => s.id === inv.siteId)) {
+      const existingSite = (state.sites || []).find(s => s.id === inv.siteId);
+      opts.unshift(`<option value="${escapeHtml(inv.siteId)}">${escapeHtml(existingSite ? existingSite.name : 'Archived Site')}</option>`);
     }
     siteSel.innerHTML = opts.join('');
-    siteSel.value = inv.siteId || (state.sites[0]?.id || '');
+    siteSel.value = inv.siteId || (accSites[0]?.id || '');
   }
   const invMonthEl = document.getElementById('inv-ed-month');
   invMonthEl.max = getMaxAllowedCreationMonth();
@@ -1341,9 +1344,11 @@ function resetInvoiceSearch() {
 }
 
 function getFilteredInvoicesList() {
+  const allowedIds = getUserAllowedSiteIds();
   const q = (invSearchQuery || '').trim().toLowerCase();
   return (state.invoices || [])
     .filter(inv => {
+      if (!allowedIds.has(inv.siteId)) return false;
       if (invFilterSite !== 'ALL' && inv.siteId !== invFilterSite) return false;
       if (invFilterMonth !== 'ALL' && (inv.month || '') !== invFilterMonth) return false;
       if (invFilterStatus === 'approved' && !inv.approved) return false;
@@ -1363,12 +1368,20 @@ function getFilteredInvoicesList() {
 }
 
 function renderInvoicesModule() {
-  setHeader('Invoices & GST Billing', 'Search old & new invoices Site-Wise & Month-Wise, edit Type 1 / Type 2 bills, lock approved bills & print 1-Page A4 PDF');
+  const accSites = getAccessibleSites();
+  const accSiteIds = new Set(accSites.map(s => s.id));
+  if (invFilterSite !== 'ALL' && !accSiteIds.has(invFilterSite)) invFilterSite = 'ALL';
+
+  setHeader(
+    isBranchIncharge() ? `Branch Invoices & Bills (${getUserRegionSummary()})` : 'Invoices & GST Billing',
+    'Search old & new invoices Site-Wise & Month-Wise, edit Type 1 / Type 2 bills, lock approved bills & print 1-Page A4 PDF'
+  );
   const container = document.getElementById('main-content');
   const isAdmin = currentUser.role === 'admin';
-  const allInvoices = state.invoices || [];
+  const allInvoices = (state.invoices || []).filter(i => accSiteIds.has(i.siteId));
 
   const sheetOptions = state.sheets
+    .filter(sh => accSiteIds.has(sh.siteId))
     .slice()
     .sort((a, b) => b.month.localeCompare(a.month))
     .map(sh => {
@@ -1377,8 +1390,8 @@ function renderInvoicesModule() {
     }).join('');
 
   // Build Site-Wise dropdown with saved invoice count per site
-  const siteOptionsHtml = `<option value="ALL" ${invFilterSite === 'ALL' ? 'selected' : ''}>All Client Sites (${allInvoices.length} bills)</option>` +
-    (state.sites || []).map(s => {
+  const siteOptionsHtml = `<option value="ALL" ${invFilterSite === 'ALL' ? 'selected' : ''}>${isBranchIncharge() ? 'All My Branch Sites' : 'All Client Sites'} (${allInvoices.length} bills)</option>` +
+    accSites.map(s => {
       const cnt = allInvoices.filter(i => i.siteId === s.id).length;
       return `<option value="${s.id}" ${invFilterSite === s.id ? 'selected' : ''}>${escapeHtml(s.name)} (${cnt} bill${cnt === 1 ? '' : 's'})</option>`;
     }).join('');
@@ -1643,7 +1656,8 @@ function computeIndividualSitePnl(siteId, periodKey) {
     if (allowedMonths) return allowedMonths.has(ym);
     return ym === periodKey;
   };
-  const matchSite = (sid) => (siteId === 'ALL' || sid === siteId);
+  const allowedIds = getUserAllowedSiteIds();
+  const matchSite = (sid) => (siteId === 'ALL' ? allowedIds.has(sid) : (sid === siteId && allowedIds.has(sid)));
 
   // 1. Invoices & Client Payments (including Direct Site+Month receipts without an invoice)
   const invs = (state.invoices || []).filter(i => matchSite(i.siteId) && matchMonth(i.month));
@@ -1685,7 +1699,7 @@ function computeIndividualSitePnl(siteId, periodKey) {
       let share = 0;
       let exactSiteEarned = null;
       if (siteId === 'ALL') {
-        share = 1;
+        share = allowedIds.has(ps.siteId) ? 1 : 0;
       } else {
         const bd = getPaymentRowSiteBreakdown(row, ps.siteId, ps.month);
         if (bd.isMultiSite && bd.totalDuties > 0) {
@@ -1728,8 +1742,8 @@ function computeIndividualSitePnl(siteId, periodKey) {
 
   // 4. Site-Specific External Expenses in Period
   const extExpensesList = (state.companyExpenses || []).filter(ex => {
-    if (siteId === 'ALL') return Boolean(ex.siteId) && matchMonth(ex.month);
-    return ex.siteId === siteId && matchMonth(ex.month);
+    if (siteId === 'ALL') return Boolean(ex.siteId) && allowedIds.has(ex.siteId) && matchMonth(ex.month);
+    return ex.siteId === siteId && allowedIds.has(ex.siteId) && matchMonth(ex.month);
   });
   const externalExpenses = extExpensesList.reduce((s, ex) => s + (Number(ex.amount) || 0), 0);
 
@@ -1760,7 +1774,7 @@ function computeIndividualSitePnl(siteId, periodKey) {
 }
 
 function addSiteExternalExpense() {
-  if (currentUser.role !== 'admin' && currentUser.role !== 'accountant') return;
+  if (!hasModulePermission('site_payments')) return;
   const siteId = document.getElementById('sp-exp-site')?.value || '';
   const month = document.getElementById('sp-exp-month')?.value || spPnlMonth || ymString(getTodayDate());
   const category = document.getElementById('sp-exp-category')?.value || 'Site External Expense';
@@ -1788,7 +1802,7 @@ function addSiteExternalExpense() {
 }
 
 function deleteSiteExternalExpense(expId) {
-  if (currentUser.role !== 'admin' && currentUser.role !== 'accountant') return;
+  if (!hasModulePermission('site_payments')) return;
   if (!confirm('Delete this site external expense?')) return;
   state.companyExpenses = (state.companyExpenses || []).filter(e => e.id !== expId);
   recordPortalChange('Site P&L', 'Deleted a site external expense');
@@ -1896,10 +1910,11 @@ async function exportSitePnlExcel() {
 }
 
 function renderSitePnlViewHTML() {
+  const accSites = getAccessibleSites();
   const { months, years } = collectAllSummaryMonthsAndYears();
   if (!years.includes(spPnlYear) && years.length) spPnlYear = years[0];
-  if (spPnlSiteId !== 'ALL' && !(state.sites || []).some(s => s.id === spPnlSiteId)) {
-    spPnlSiteId = state.sites[0]?.id || 'ALL';
+  if (spPnlSiteId !== 'ALL' && !accSites.some(s => s.id === spPnlSiteId)) {
+    spPnlSiteId = accSites[0]?.id || 'ALL';
   }
 
   const periodKey = getSitePnlPeriodKey();
@@ -1911,7 +1926,7 @@ function renderSitePnlViewHTML() {
 
   let breakdownHtml = '';
   if (spPnlSiteId === 'ALL') {
-    const siteRows = (state.sites || []).map(site => {
+    const siteRows = accSites.map(site => {
       const s = computeIndividualSitePnl(site.id, periodKey);
       return `
         <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-obsidian-800/40 text-xs">
@@ -2086,8 +2101,8 @@ function renderSitePnlViewHTML() {
           <div>
             <label class="block text-[10px] font-bold uppercase text-amber-700 dark:text-gold-400 mb-1">1. Select Individual Site</label>
             <select onchange="spPnlSiteId=this.value; renderMain();" class="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-obsidian-950 border border-amber-400 text-xs font-extrabold min-w-[210px]">
-              <option value="ALL" ${spPnlSiteId==='ALL'?'selected':''}>All Sites (Side-by-Side Comparison)</option>
-              ${(state.sites || []).map(s => `<option value="${s.id}" ${spPnlSiteId===s.id?'selected':''}>${escapeHtml(s.name)} (${escapeHtml(s.city)})</option>`).join('')}
+              <option value="ALL" ${spPnlSiteId==='ALL'?'selected':''}>${isBranchIncharge() ? 'All My Branch Sites' : 'All Sites (Side-by-Side Comparison)'}</option>
+              ${accSites.map(s => `<option value="${s.id}" ${spPnlSiteId===s.id?'selected':''}>${escapeHtml(s.name)} (${escapeHtml(s.city)})</option>`).join('')}
             </select>
           </div>
 
@@ -2214,7 +2229,7 @@ function renderSitePnlViewHTML() {
           </div>
           <div class="space-y-2 text-xs">
             <select id="sp-exp-site" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 font-bold">
-              ${(state.sites || []).map(s => `<option value="${s.id}" ${spPnlSiteId===s.id?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}
+              ${accSites.map(s => `<option value="${s.id}" ${spPnlSiteId===s.id?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}
             </select>
             <div class="grid grid-cols-2 gap-2">
               <input id="sp-exp-month" type="month" value="${spPnlPeriodMode==='month' ? spPnlMonth : ymString(getTodayDate())}" class="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 font-mono font-bold" />
@@ -2810,7 +2825,7 @@ function initMultiMonthStateForSite(siteId) {
 
 function openQuickClientPaymentModal(prefillSiteId = '', prefillMonth = '', action = 'partial') {
   ensureStateCollections(state);
-  const sites = state.sites || [];
+  const sites = getAccessibleSites();
   if (!sites.length) {
     showToast('Please add at least one Client Site first.', 'error');
     return;
@@ -3210,7 +3225,7 @@ function renderQuickClientPaymentModal() {
           <div>
             <label class="block text-[10px] font-bold uppercase text-amber-700 dark:text-gold-400 mb-1">1. Client Site *</label>
             <select onchange="spQuickSiteId=this.value; initMultiMonthStateForSite(this.value); renderQuickClientPaymentModal();" class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-obsidian-900 border border-amber-400 text-xs font-bold">
-              ${(state.sites || []).map(s => {
+              ${getAccessibleSites().map(s => {
                 const pDue = getSitePendingBillsChronological(s.id).reduce((sum, x) => sum + x.st.balance, 0);
                 return `<option value="${s.id}" ${s.id === spQuickSiteId ? 'selected' : ''}>${escapeHtml(s.name)} ${pDue > 0 ? '(Due ₹' + pDue.toLocaleString('en-IN') + ')' : '(Clear)'}</option>`;
               }).join('')}
@@ -3386,7 +3401,7 @@ function renderQuickClientPaymentModal() {
       <div>
         <label class="block text-[10px] font-bold uppercase text-amber-700 dark:text-gold-400 mb-1">1. Client Site *</label>
         <select onchange="spQuickSiteId=this.value; initMultiMonthStateForSite(this.value); renderQuickClientPaymentModal();" class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-obsidian-900 border border-amber-400 text-xs font-bold">
-          ${(state.sites || []).map(s => `<option value="${s.id}" ${s.id === spQuickSiteId ? 'selected' : ''}>${escapeHtml(s.name)}${s.tdsEnabled ? ' [TDS ' + Number(s.tdsRate ?? 2) + '%]' : ''}</option>`).join('')}
+          ${getAccessibleSites().map(s => `<option value="${s.id}" ${s.id === spQuickSiteId ? 'selected' : ''}>${escapeHtml(s.name)}${s.tdsEnabled ? ' [TDS ' + Number(s.tdsRate ?? 2) + '%]' : ''}</option>`).join('')}
         </select>
       </div>
       <div>
@@ -3571,7 +3586,13 @@ function submitQuickClientPayment(e) {
 }
 
 function renderSitePaymentTrackerModule() {
-  setHeader('Site Payment & Profit Tracker', 'Record Client Payments (Partial / Full / Auto TDS Cut) • Download Per-Site or All-Site Official Letterhead Balance Summary');
+  const accSites = getAccessibleSites();
+  const accSiteIds = new Set(accSites.map(s => s.id));
+  if (spFilterSite !== 'ALL' && !accSiteIds.has(spFilterSite)) spFilterSite = 'ALL';
+  setHeader(
+    isBranchIncharge() ? `Branch Money & Payment Tracker (${getUserRegionSummary()})` : 'Site Payment & Profit Tracker',
+    'Record Client Payments (Partial / Full / Auto TDS Cut) • Download Per-Site or All-Site Official Letterhead Balance Summary'
+  );
   const container = document.getElementById('main-content');
   const isAdmin = currentUser.role === 'admin';
   ensureStateCollections(state);
@@ -3609,10 +3630,11 @@ function renderSitePaymentTrackerModule() {
     return;
   }
 
-  const allInvoices = (state.invoices || []).slice();
+  const allInvoices = (state.invoices || []).filter(i => accSiteIds.has(i.siteId));
   const invIdSet = new Set(allInvoices.map(i => i.id));
   const allDirectRecs = (state.sitePayments || []).filter(r =>
     (r.isDirect || String(r.invoiceId || '').startsWith('direct-')) &&
+    accSiteIds.has(r.siteId) &&
     !invIdSet.has(r.invoiceId) &&
     ((r.payments || []).length > 0 || (r.deductions || []).length > 0)
   );
@@ -3666,7 +3688,7 @@ function renderSitePaymentTrackerModule() {
   const collectionPct = kpiNet > 0 ? Math.min(100, Math.round((kpiPaid / kpiNet) * 100)) : (kpiPaid > 0 ? 100 : 0);
 
   // Site-Wise Aggregated Summary Table (respects month filter + inline per-company TDS Cut checkbox & editable %)
-  const siteSummaryRows = (state.sites || []).map(site => {
+  const siteSummaryRows = accSites.map(site => {
     const siteEntries = unifiedRows.filter(e => e.siteId === site.id && (spFilterMonth === 'ALL' || e.month === spFilterMonth));
     let billed = 0, tds = 0, otherDed = 0, ded = 0, net = 0, paid = 0, bal = 0;
     siteEntries.forEach(e => {
@@ -3890,8 +3912,8 @@ function renderSitePaymentTrackerModule() {
         <div>
           <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Filter Site</label>
           <select onchange="spFilterSite=this.value; renderMain();" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs font-bold">
-            <option value="ALL" ${spFilterSite==='ALL'?'selected':''}>All Client Sites</option>
-            ${(state.sites || []).map(s => `<option value="${s.id}" ${spFilterSite===s.id?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}
+            <option value="ALL" ${spFilterSite==='ALL'?'selected':''}>${isBranchIncharge() ? 'All My Branch Sites' : 'All Client Sites'}</option>
+            ${accSites.map(s => `<option value="${s.id}" ${spFilterSite===s.id?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}
           </select>
         </div>
         <div>
@@ -4468,8 +4490,9 @@ function openSitePayLetterheadModal(prefillSiteId = 'ALL', prefillMonth = 'ALL')
   // Populate site dropdown
   const siteSel = document.getElementById('sp-lh-site');
   if (siteSel) {
-    siteSel.innerHTML = `<option value="ALL">All Client Sites (Consolidated Statement)</option>` +
-      (state.sites || []).map(s => `<option value="${s.id}" ${spLhState.siteId === s.id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.city || '')})</option>`).join('');
+    const accSites = getAccessibleSites();
+    siteSel.innerHTML = `<option value="ALL">${isBranchIncharge() ? 'All My Branch Sites (Consolidated)' : 'All Client Sites (Consolidated Statement)'}</option>` +
+      accSites.map(s => `<option value="${s.id}" ${spLhState.siteId === s.id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.city || '')})</option>`).join('');
     siteSel.value = spLhState.siteId;
   }
 
@@ -4521,10 +4544,12 @@ function syncSpLhMarks(rerender = true) {
 }
 
 function getSitePayLetterheadDataset() {
-  const allInvoices = (state.invoices || []).slice();
+  const allowedIds = getUserAllowedSiteIds();
+  const allInvoices = (state.invoices || []).filter(i => allowedIds.has(i.siteId));
   const invIdSet = new Set(allInvoices.map(i => i.id));
   const allDirectRecs = (state.sitePayments || []).filter(r =>
     (r.isDirect || String(r.invoiceId || '').startsWith('direct-')) &&
+    allowedIds.has(r.siteId) &&
     !invIdSet.has(r.invoiceId) &&
     ((r.payments || []).length > 0 || (r.deductions || []).length > 0)
   );

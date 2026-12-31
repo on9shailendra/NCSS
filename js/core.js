@@ -745,6 +745,35 @@ let sendUpdCustomMessage = '';
 let sendUpdCustomSubject = '';
 let sendUpdLastKey = '';
 
+let sbClient = null;
+let sbRealtimeChannel = null;
+let sbCloudReady = false;
+let sbIsPushing = false;
+let lastCloudHashes = {};
+const CLOUD_COLLECTION_KEYS = [
+  'sites', 'personnel', 'users', 'sheets', 'advances',
+  'paymentSheets', 'invoices', 'sitePayments', 'requestLetters', 'sentUpdates',
+  'ecrSheets', 'ecrOfficeStaff', 'esicSheets', 'esicOfficeStaff', 'settings'
+];
+
+const DEFAULT_OPERATIONAL_REGION = 'Dehri Command';
+let hqRegionFilter = 'ALL'; // Main Admin/Accountant active workspace: 'ALL' (Main HQ) OR a specific Branch Name
+
+const BRANCH_MODULE_CATALOG = [
+  { id: 'dashboard',     label: 'Command Dashboard',    sub: 'Branch ledger, KPIs & charts',                defaultOn: true },
+  { id: 'attendance',    label: 'Attendance',           sub: 'Create, view, mark & branch verify (No Lock)', defaultOn: true },
+  { id: 'invoices',      label: 'Invoices & Bills',     sub: 'Create & edit branch drafts (Admin Locks)',    defaultOn: true },
+  { id: 'payment',       label: 'Payment Sheet',        sub: 'Branch guards salary & pay slips (No Lock)',   defaultOn: true },
+  { id: 'site_payments', label: 'Money on Invoice',     sub: 'Client payments received, dues & branch P&L',  defaultOn: true },
+  { id: 'advance',       label: 'Advance Payment',      sub: 'Record & track branch guard advances',         defaultOn: true },
+  { id: 'guards',        label: 'Guard Directory',      sub: 'Add / edit guards in this branch',             defaultOn: true },
+  { id: 'roster',        label: 'Shift Roster',         sub: 'Manage shifts on roster-enabled branch sites', defaultOn: false }
+];
+
+const DEFAULT_BRANCH_MODULES = BRANCH_MODULE_CATALOG.filter(m => m.defaultOn).map(m => m.id);
+const DEFAULT_BRANCH_INCHARGE_PERMS = BRANCH_MODULE_CATALOG.filter(m => m.defaultOn).map(m => m.id);
+const HQ_ONLY_MODULES = new Set(['sites', 'users', 'ecr', 'esic', 'summary', 'inquiries', 'audit', 'request_letter', 'send_updates', 'pnl', 'inventory']);
+
 state = loadState();
 function captureCleanSnapshots(scope = 'all') {
   if (!state) return;
@@ -810,6 +839,8 @@ function ensureStateCollections(obj) {
   if (!obj.complianceMeta || typeof obj.complianceMeta !== 'object') obj.complianceMeta = { psaraExpiry: '2027-06-30', contractExpiries: {} };
   if (!obj.complianceMeta.contractExpiries || typeof obj.complianceMeta.contractExpiries !== 'object') obj.complianceMeta.contractExpiries = {};
   if (!obj.counters) obj.counters = { staffSG: 402, staffSS: 3, invoiceSeq: 12, appointmentSeq: 9, experienceSeq: 0, requestSeq: 1047 };
+  if (!Array.isArray(obj.branches)) obj.branches = [];
+  syncBranchesRegistry(obj);
   return obj;
 }
 
@@ -1127,16 +1158,7 @@ function onGuardRankChanged() {
 // =========================================================================
 // SUPABASE LIVE CLOUD SYNC ENGINE (PER-COLLECTION DIFF + REALTIME)
 // =========================================================================
-let sbClient = null;
-let sbRealtimeChannel = null;
-let sbCloudReady = false;
-let sbIsPushing = false;
-let lastCloudHashes = {};
-const CLOUD_COLLECTION_KEYS = [
-  'sites', 'personnel', 'users', 'sheets', 'advances',
-  'paymentSheets', 'invoices', 'sitePayments', 'requestLetters', 'sentUpdates',
-  'ecrSheets', 'ecrOfficeStaff', 'esicSheets', 'esicOfficeStaff', 'settings'
-];
+// (Supabase state vars declared at top of state block above loadState)
 
 function isSupabaseConfigured() {
   return Boolean(
@@ -1197,7 +1219,8 @@ function extractCollectionPayload(stateObj, key) {
       reqPortfolioSites: Array.isArray(stateObj.reqPortfolioSites) ? stateObj.reqPortfolioSites : null,
       shiftRosters: (stateObj.shiftRosters && typeof stateObj.shiftRosters === 'object') ? stateObj.shiftRosters : {},
       uniformInventory: Array.isArray(stateObj.uniformInventory) ? stateObj.uniformInventory : [],
-      complianceMeta: stateObj.complianceMeta || { psaraExpiry: '2027-06-30', contractExpiries: {} }
+      complianceMeta: stateObj.complianceMeta || { psaraExpiry: '2027-06-30', contractExpiries: {} },
+      branches: Array.isArray(stateObj.branches) ? stateObj.branches : []
     };
   }
   return Array.isArray(stateObj[key]) ? stateObj[key] : [];
@@ -1217,6 +1240,7 @@ function applyCollectionPayload(stateObj, key, payload) {
     if (payload.shiftRosters && typeof payload.shiftRosters === 'object') stateObj.shiftRosters = payload.shiftRosters;
     if (Array.isArray(payload.uniformInventory)) stateObj.uniformInventory = payload.uniformInventory;
     if (payload.complianceMeta && typeof payload.complianceMeta === 'object') stateObj.complianceMeta = payload.complianceMeta;
+    if (Array.isArray(payload.branches)) stateObj.branches = payload.branches;
   } else if (Array.isArray(payload)) {
     stateObj[key] = payload;
   }
@@ -2313,10 +2337,372 @@ function fmt2(n) {
   return (Number(n) || 0).toFixed(2);
 }
 
-function getAccessibleSites() {
-  if (!currentUser) return [];
-  if (currentUser.role === 'admin' || currentUser.role === 'accountant') return state.sites;
-  return state.sites.filter(s => (currentUser.assignedSites || []).includes(s.id));
+// =========================================================================
+// OPERATIONAL BRANCHES (COMMAND CENTERS), BRANCH SWITCHER & PERMISSION ENGINE
+// =========================================================================
+// (Operational Branch constants declared at top of state block above loadState)
+
+function deriveBranchShortCode(name) {
+  const clean = String(name || '').trim().toUpperCase().replace(/[^A-Z0-9 ]/g, '');
+  if (!clean) return 'BR';
+  if (clean.includes('DEHRI')) return 'DOS';
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0].slice(0, 2) + words[1].slice(0, 1)).slice(0, 4);
+  return clean.slice(0, 3);
+}
+
+function syncBranchesRegistry(obj = state) {
+  if (!obj) return [];
+  if (!Array.isArray(obj.branches)) obj.branches = [];
+  const byNameLower = new Map();
+  obj.branches.forEach(b => {
+    if (!b || !b.name) return;
+    b.name = String(b.name).trim();
+    b.code = String(b.code || deriveBranchShortCode(b.name)).trim().toUpperCase();
+    if (!Array.isArray(b.modules) || !b.modules.length) b.modules = [...DEFAULT_BRANCH_MODULES];
+    if (!Array.isArray(b.inchargePermissions)) b.inchargePermissions = [...DEFAULT_BRANCH_INCHARGE_PERMS];
+    byNameLower.set(b.name.toLowerCase(), b);
+  });
+
+  // Always ensure Main Dehri Command HQ branch exists
+  if (!byNameLower.has(DEFAULT_OPERATIONAL_REGION.toLowerCase())) {
+    const hq = {
+      id: 'br-dehri-hq',
+      name: DEFAULT_OPERATIONAL_REGION,
+      code: 'DOS',
+      isHQ: true,
+      modules: BRANCH_MODULE_CATALOG.map(m => m.id),
+      inchargeUserId: '',
+      inchargeName: '',
+      inchargePermissions: [...DEFAULT_BRANCH_INCHARGE_PERMS],
+      createdAt: new Date().toISOString().slice(0, 10)
+    };
+    obj.branches.unshift(hq);
+    byNameLower.set(hq.name.toLowerCase(), hq);
+  } else {
+    byNameLower.get(DEFAULT_OPERATIONAL_REGION.toLowerCase()).isHQ = true;
+  }
+
+  // Auto-register any existing site.region or user.assignedRegions not yet in obj.branches
+  const discovered = new Set();
+  (obj.sites || []).forEach(s => {
+    const r = String(s?.region || '').trim();
+    if (r) discovered.add(r);
+  });
+  (obj.users || []).forEach(u => {
+    (u.assignedRegions || []).forEach(r => {
+      const clean = String(r || '').trim();
+      if (clean) discovered.add(clean);
+    });
+  });
+
+  discovered.forEach(name => {
+    if (byNameLower.has(name.toLowerCase())) return;
+    const matchedUser = (obj.users || []).find(u =>
+      u.role === 'branch_incharge' &&
+      (u.assignedRegions || []).some(r => String(r || '').trim().toLowerCase() === name.toLowerCase())
+    );
+    const br = {
+      id: `br-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || Date.now()}`,
+      name,
+      code: deriveBranchShortCode(name),
+      isHQ: false,
+      modules: [...DEFAULT_BRANCH_MODULES],
+      inchargeUserId: matchedUser ? matchedUser.id : '',
+      inchargeName: matchedUser ? matchedUser.name : '',
+      inchargePermissions: matchedUser && Array.isArray(matchedUser.permissions) ? [...matchedUser.permissions] : [...DEFAULT_BRANCH_INCHARGE_PERMS],
+      createdAt: new Date().toISOString().slice(0, 10)
+    };
+    obj.branches.push(br);
+    byNameLower.set(name.toLowerCase(), br);
+  });
+
+  return obj.branches;
+}
+
+function getAllBranchesSorted() {
+  const list = syncBranchesRegistry(state).slice();
+  list.sort((a, b) => {
+    if (a.isHQ || a.name === DEFAULT_OPERATIONAL_REGION) return -1;
+    if (b.isHQ || b.name === DEFAULT_OPERATIONAL_REGION) return 1;
+    return a.name.localeCompare(b.name);
+  });
+  return list;
+}
+
+function getBranchById(branchId) {
+  return getAllBranchesSorted().find(b => b.id === branchId) || null;
+}
+
+function getBranchByName(name) {
+  const needle = String(name || '').trim().toLowerCase();
+  if (!needle) return null;
+  return getAllBranchesSorted().find(b => b.name.toLowerCase() === needle) || null;
+}
+
+function getActiveAdminBranch() {
+  if (!isFullCompanyRole() || !hqRegionFilter || hqRegionFilter === 'ALL') return null;
+  return getBranchByName(hqRegionFilter);
+}
+
+function getSiteRegion(siteOrId) {
+  const site = typeof siteOrId === 'string'
+    ? (state?.sites || []).find(s => s.id === siteOrId)
+    : siteOrId;
+  const reg = String(site?.region || '').trim();
+  return reg || DEFAULT_OPERATIONAL_REGION;
+}
+
+function getAllOperationalRegions() {
+  return getAllBranchesSorted().map(b => b.name);
+}
+
+function isBranchIncharge(user = currentUser) {
+  return Boolean(user && user.role === 'branch_incharge');
+}
+
+function isFullCompanyRole(user = currentUser) {
+  return Boolean(user && (user.role === 'admin' || user.role === 'accountant'));
+}
+
+function getRoleDisplayName(role) {
+  if (role === 'branch_incharge') return 'Branch Incharge';
+  if (role === 'admin') return 'Admin (HQ)';
+  if (role === 'accountant') return 'Accountant';
+  if (role === 'supervisor') return 'Supervisor';
+  return String(role || 'Staff');
+}
+
+function getUserAllowedSiteIds(user = currentUser, ignoreHqSwitch = false) {
+  if (!user || !state) return new Set();
+  if (user.role === 'admin' || user.role === 'accountant') {
+    if (!ignoreHqSwitch && hqRegionFilter && hqRegionFilter !== 'ALL') {
+      const targetLower = hqRegionFilter.trim().toLowerCase();
+      return new Set((state.sites || []).filter(s => getSiteRegion(s).toLowerCase() === targetLower).map(s => s.id));
+    }
+    return new Set((state.sites || []).map(s => s.id));
+  }
+  const allowed = new Set();
+  const directIds = new Set(user.assignedSites || []);
+  const regionSet = new Set((user.assignedRegions || []).map(r => String(r || '').trim().toLowerCase()).filter(Boolean));
+  (state.sites || []).forEach(s => {
+    if (directIds.has(s.id)) allowed.add(s.id);
+    else if (regionSet.size > 0 && regionSet.has(getSiteRegion(s).toLowerCase())) allowed.add(s.id);
+  });
+  return allowed;
+}
+
+function getUserRegionSummary(user = currentUser) {
+  if (!user) return '';
+  if (user.role === 'admin') {
+    return (hqRegionFilter && hqRegionFilter !== 'ALL') ? hqRegionFilter : 'Main Dehri HQ • All Branches';
+  }
+  if (user.role === 'accountant') {
+    return (hqRegionFilter && hqRegionFilter !== 'ALL') ? hqRegionFilter : 'All Branches';
+  }
+  const regs = (user.assignedRegions || []).filter(Boolean);
+  if (regs.length > 0) return regs.join(' + ');
+  const ids = getUserAllowedSiteIds(user, true);
+  const siteRegs = Array.from(new Set((state?.sites || []).filter(s => ids.has(s.id)).map(s => getSiteRegion(s))));
+  if (siteRegs.length > 0) return siteRegs.join(' + ');
+  return `${ids.size} Site(s)`;
+}
+
+function getAccessibleSites(regionFilter = null) {
+  if (!currentUser || !state) return [];
+  if (regionFilter === 'ALL_RAW') {
+    const rawIds = getUserAllowedSiteIds(currentUser, true);
+    return (state.sites || []).filter(s => rawIds.has(s.id));
+  }
+  const useFilter = regionFilter !== null ? regionFilter : (isFullCompanyRole() ? hqRegionFilter : 'ALL');
+  const rawIds = getUserAllowedSiteIds(currentUser, true);
+  let list = (state.sites || []).filter(s => rawIds.has(s.id));
+  if (useFilter && useFilter !== 'ALL') {
+    const needle = String(useFilter).trim().toLowerCase();
+    list = list.filter(s => getSiteRegion(s).toLowerCase() === needle);
+  }
+  return list;
+}
+
+function getAccessiblePersonnel(regionFilter = null) {
+  if (!currentUser || !state) return [];
+  const all = state.personnel || [];
+  const effFilter = regionFilter !== null ? regionFilter : (isFullCompanyRole() ? hqRegionFilter : 'SCOPED');
+  if (isFullCompanyRole(currentUser) && (effFilter === 'ALL' || effFilter === 'ALL_RAW')) {
+    return all;
+  }
+  const allowedIds = new Set(getAccessibleSites(regionFilter).map(s => s.id));
+  const extraPks = new Set();
+  (state.sheets || []).forEach(sh => {
+    if (!allowedIds.has(sh.siteId)) return;
+    (sh.guards || []).forEach(g => extraPks.add(g.pk || g.id));
+  });
+  (state.paymentSheets || []).forEach(ps => {
+    if (!allowedIds.has(ps.siteId)) return;
+    (ps.rows || []).forEach(r => extraPks.add(r.pk));
+  });
+  return all.filter(p => (p.siteId && allowedIds.has(p.siteId)) || extraPks.has(p.pk));
+}
+
+function hasModulePermission(tabId, user = currentUser) {
+  if (!user) return false;
+  const role = user.role;
+  if (role === 'admin') return true;
+  if (role === 'accountant') {
+    return ['dashboard','advance','invoices','payment','ecr','esic','pnl','summary','inventory','guards','site_payments','request_letter','inquiries','send_updates','audit'].includes(tabId);
+  }
+  if (role === 'branch_incharge') {
+    if (HQ_ONLY_MODULES.has(tabId)) return false;
+    const perms = Array.isArray(user.permissions) ? user.permissions : DEFAULT_BRANCH_INCHARGE_PERMS;
+    if (tabId === 'roster') return perms.includes('roster') && getRosterEnabledSites().length > 0;
+    return perms.includes(tabId);
+  }
+  if (role === 'supervisor') {
+    if (Array.isArray(user.permissions) && user.permissions.length > 0) {
+      if (HQ_ONLY_MODULES.has(tabId)) return false;
+      if (tabId === 'roster') return user.permissions.includes('roster') && getRosterEnabledSites().length > 0;
+      return user.permissions.includes(tabId);
+    }
+    if (tabId === 'dashboard' || tabId === 'attendance') return true;
+    if (tabId === 'roster') return getRosterEnabledSites().length > 0;
+    return false;
+  }
+  return false;
+}
+
+function getDefaultTabForUser(user = currentUser) {
+  const order = ['dashboard', 'attendance', 'invoices', 'payment', 'site_payments', 'advance', 'guards', 'roster'];
+  for (const t of order) {
+    if (hasModulePermission(t, user)) return t;
+  }
+  return 'dashboard';
+}
+
+function renderAdminBranchSwitcher() {
+  const deskWrap = document.getElementById('admin-branch-switcher-wrap');
+  const deskSel = document.getElementById('admin-branch-switcher');
+  const mobBar = document.getElementById('mobile-branch-switcher-bar');
+  const mobSel = document.getElementById('mobile-branch-switcher');
+  const banner = document.getElementById('active-branch-banner');
+
+  const showSwitcher = Boolean(currentUser && isFullCompanyRole(currentUser));
+  if (deskWrap) {
+    deskWrap.classList.toggle('hidden', !showSwitcher);
+    deskWrap.classList.toggle('flex', showSwitcher);
+  }
+  if (mobBar) mobBar.classList.toggle('hidden', !showSwitcher);
+
+  if (!showSwitcher) {
+    if (banner) { banner.classList.add('hidden'); banner.innerHTML = ''; }
+    return;
+  }
+
+  const branches = getAllBranchesSorted();
+  const totalSites = (state.sites || []).length;
+  // Validate current hqRegionFilter still exists
+  if (hqRegionFilter !== 'ALL' && !branches.some(b => b.name === hqRegionFilter)) {
+    hqRegionFilter = 'ALL';
+  }
+
+  const optsHtml = [
+    `<option value="ALL" ${hqRegionFilter === 'ALL' ? 'selected' : ''}>Main HQ • All Branches (${totalSites} sites)</option>`,
+    ...branches.map(b => {
+      const cnt = (state.sites || []).filter(s => getSiteRegion(s).toLowerCase() === b.name.toLowerCase()).length;
+      const tag = b.isHQ ? ' [HQ]' : '';
+      return `<option value="${escapeHtml(b.name)}" ${hqRegionFilter === b.name ? 'selected' : ''}>${escapeHtml(b.name)}${tag} (${cnt} site${cnt === 1 ? '' : 's'})</option>`;
+    }),
+    ...(currentUser.role === 'admin' ? [`<option value="__CREATE_NEW__">+ Create New Branch...</option>`] : [])
+  ].join('');
+
+  if (deskSel) deskSel.innerHTML = optsHtml;
+  if (mobSel) mobSel.innerHTML = optsHtml;
+
+  // Show sleek Active Branch Workspace Banner whenever Main Admin switches into a specific Branch
+  const activeBranch = getActiveAdminBranch();
+  if (banner) {
+    if (activeBranch && !['ecr', 'esic', 'sites', 'users'].includes(activeTab)) {
+      const bSites = getAccessibleSites(activeBranch.name);
+      const bPeople = getAccessiblePersonnel(activeBranch.name).filter(p => (p.status || 'Active') === 'Active');
+      const inchargeUser = (state.users || []).find(u => u.id === activeBranch.inchargeUserId)
+        || (state.users || []).find(u => u.role === 'branch_incharge' && (u.assignedRegions || []).some(r => String(r || '').toLowerCase() === activeBranch.name.toLowerCase()));
+      banner.classList.remove('hidden');
+      banner.innerHTML = `
+        <div class="rounded-2xl px-4 py-2.5 bg-gradient-to-r from-purple-950 via-obsidian-900 to-obsidian-950 text-white border border-purple-400/40 shadow-md flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="px-2 py-0.5 rounded-lg bg-purple-500 text-white text-[10px] font-extrabold uppercase tracking-wider shrink-0">${escapeHtml(activeBranch.code || 'BR')}</span>
+            <div class="min-w-0">
+              <div class="font-bold text-white truncate">
+                Branch Workspace: <span class="text-gold-400">${escapeHtml(activeBranch.name)}</span>
+                <span class="text-slate-300 font-normal ml-1.5">&bull; ${bSites.length} Site(s) &bull; ${bPeople.length} Active Staff${inchargeUser ? ' &bull; Incharge: ' + escapeHtml(inchargeUser.name) : ''}</span>
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            ${currentUser.role === 'admin' ? `
+              <button type="button" onclick="openSiteModal(null, ${JSON.stringify(activeBranch.name)})" class="px-2.5 py-1 rounded-lg bg-gold-400 hover:bg-amber-400 text-obsidian-950 text-[11px] font-extrabold inline-flex items-center gap-1 transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Site Here
+              </button>
+              <button type="button" onclick="openBranchModal('${activeBranch.id}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[11px] font-bold transition">
+                Edit Branch
+              </button>` : ''}
+            <button type="button" onclick="setHqRegionFilter('ALL')" class="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Main HQ (All)
+            </button>
+          </div>
+        </div>`;
+    } else {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+    }
+  }
+}
+
+function handleAdminBranchSwitcherChange(val) {
+  if (val === '__CREATE_NEW__') {
+    renderAdminBranchSwitcher();
+    if (typeof openBranchModal === 'function') openBranchModal();
+    return;
+  }
+  setHqRegionFilter(val || 'ALL');
+}
+
+function setHqRegionFilter(regionVal, targetTab = null) {
+  const nextVal = regionVal || 'ALL';
+  hqRegionFilter = nextVal;
+
+  // Reset site-scoped UI selections cleanly so switching branches never leaves an old branch's site open
+  if (nextVal !== 'ALL') {
+    const branchSiteIds = new Set(getAccessibleSites(nextVal).map(s => s.id));
+    if (selectedSiteId && !branchSiteIds.has(selectedSiteId)) {
+      selectedSiteId = null;
+      selectedMonth = null;
+    }
+  }
+  if (typeof paySelectedSite !== 'undefined') paySelectedSite = 'ALL';
+  if (typeof invFilterSite !== 'undefined') invFilterSite = 'ALL';
+  if (typeof spFilterSite !== 'undefined') spFilterSite = 'ALL';
+  if (typeof spPnlSiteId !== 'undefined') spPnlSiteId = 'ALL';
+  if (typeof advFilterSite !== 'undefined') advFilterSite = 'ALL';
+  if (typeof sitesSetupRegionFilter !== 'undefined') sitesSetupRegionFilter = nextVal;
+
+  if (targetTab && hasModulePermission(targetTab, currentUser)) {
+    activeTab = targetTab;
+  } else if (nextVal !== 'ALL') {
+    const br = getBranchByName(nextVal);
+    if (br && Array.isArray(br.modules) && br.modules.length > 0 && !br.modules.includes(activeTab) && !['ecr', 'esic', 'sites', 'users'].includes(activeTab)) {
+      activeTab = br.modules.includes('dashboard') ? 'dashboard' : br.modules[0];
+    }
+  }
+
+  updateUserUI();
+  renderSidebar();
+  renderMain();
+  showToast(
+    nextVal === 'ALL'
+      ? 'Switched to Main HQ (All Branches Combined)'
+      : `Switched workspace to ${nextVal}`,
+    'info'
+  );
 }
 
 function getSiteSheetsSorted(siteId) {
@@ -2466,8 +2852,9 @@ function completeSignIn(user, restoreOpts = null) {
   currentSessionLoginAt = Number(restoreOpts?.loginAt) || Date.now();
   selectedSiteId = null;
   selectedMonth = null;
-  const defaultTab = 'dashboard';
-  activeTab = restoreOpts?.activeTab || defaultTab;
+  const defaultTab = getDefaultTabForUser(user);
+  activeTab = (restoreOpts?.activeTab && hasModulePermission(restoreOpts.activeTab, user)) ? restoreOpts.activeTab : defaultTab;
+  hqRegionFilter = 'ALL';
   savePortalSession();
   startSessionExpiryWatchdog();
   armPortalBackGuard();
@@ -2520,9 +2907,9 @@ async function handleKeyLogin(e) {
     else await pullFromSupabase(true);
   }
 
-  const found = state.users.find(u => u.role === 'supervisor' && (u.accessKey || '').toUpperCase() === key);
+  const found = state.users.find(u => (u.role === 'supervisor' || u.role === 'branch_incharge') && (u.accessKey || '').toUpperCase() === key);
   if (!found) {
-    err.textContent = 'Invalid Supervisor Access Key. Ask Admin for your site key.';
+    err.textContent = 'Invalid Access Key. Ask Admin for your Supervisor / Branch Incharge key.';
     err.classList.remove('hidden');
     return;
   }
@@ -2639,17 +3026,19 @@ window.addEventListener('popstate', () => {
 function updateUserUI() {
   const roleColors = {
     admin: 'bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400',
+    branch_incharge: 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300',
     supervisor: 'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-300',
     accountant: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
   };
+  const roleLbl = getRoleDisplayName(currentUser.role);
   document.getElementById('user-name-label').textContent = currentUser.name;
-  document.getElementById('user-email-label').textContent = currentUser.role === 'supervisor' && currentUser.accessKey
-    ? `Key: ${currentUser.accessKey}`
-    : currentUser.email;
+  document.getElementById('user-email-label').textContent = currentUser.role === 'branch_incharge'
+    ? `${getUserRegionSummary(currentUser)}${currentUser.accessKey ? ' • ' + currentUser.accessKey : ''}`
+    : (currentUser.role === 'supervisor' && currentUser.accessKey ? `Key: ${currentUser.accessKey}` : currentUser.email);
   const pill = document.getElementById('user-role-pill');
-  pill.textContent = currentUser.role;
-  pill.className = `px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${roleColors[currentUser.role]}`;
-  document.getElementById('mobile-role-badge').textContent = `${currentUser.role} • ${currentUser.name}`;
+  pill.textContent = roleLbl;
+  pill.className = `px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${roleColors[currentUser.role] || roleColors.supervisor}`;
+  document.getElementById('mobile-role-badge').textContent = `${roleLbl} • ${currentUser.role === 'branch_incharge' ? getUserRegionSummary(currentUser) : currentUser.name}`;
   document.getElementById('today-date-pill').textContent = `Today: ${getTodayDate().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`;
 }
 
@@ -2658,46 +3047,37 @@ function updateUserUI() {
 // =========================================================================
 function renderSidebar() {
   const role = currentUser.role;
-  const items = [];
-  items.push({ id: 'dashboard', label: 'Command Dashboard', icon: 'layout-dashboard' });
-  if (role === 'admin' || role === 'supervisor') {
-    items.push({ id: 'attendance', label: 'Attendance (Site-Wise)', icon: 'calendar-check' });
-  }
-  if (role === 'admin' || role === 'accountant') {
-    const newInqCount = (liveInquiries || []).filter(q => (q.status || 'New') === 'New').length;
-    const pendingSiteBills = (state.invoices || []).filter(inv => getInvoicePaymentStats(inv).balance > 0).length;
-    items.push({ id: 'advance', label: 'Advance Payment', icon: 'hand-coins' });
-    items.push({ id: 'invoices', label: 'Invoices & Bills', icon: 'file-text' });
-    items.push({ id: 'payment', label: 'Payment Sheet', icon: 'wallet' });
-    items.push({ id: 'ecr', label: 'EPF ECR Generator', icon: 'file-code-2' });
-    items.push({ id: 'esic', label: 'ESIC Excel Generator', icon: 'file-spreadsheet' });
-    if (role === 'admin') {
-      const dueRosterCnt = countDueShiftRotations();
-      items.push({ id: 'roster', label: 'Shift Roster', icon: 'calendar-clock', badge: dueRosterCnt });
-    }
-    items.push({ id: 'pnl', label: 'Multi-Site P&L', icon: 'trending-up' });
-    items.push({ id: 'summary', label: 'All-Site Summary', icon: 'bar-chart-3' });
-    items.push({ id: 'inventory', label: 'Uniform & Kit Store', icon: 'shirt' });
-    items.push({ id: 'guards', label: 'Guard Directory', icon: 'users' });
-    items.push({ id: 'site_payments', label: 'Site Payment Tracker', icon: 'landmark', badge: pendingSiteBills });
-    items.push({ id: 'request_letter', label: 'Request Letter', icon: 'mail-plus' });
-    items.push({ id: 'inquiries', label: 'Website Inquiries', icon: 'message-square-text', badge: newInqCount });
-    items.push({ id: 'send_updates', label: 'Send Updates', icon: 'send' });
-    items.push({ id: 'audit', label: 'Audit Trail & Feed', icon: 'scroll-text' });
-  }
-  if (role === 'supervisor') {
-    const rosterSitesForUser = getRosterEnabledSites();
-    if (rosterSitesForUser.length > 0) {
-      const dueRosterCnt = countDueShiftRotations();
-      items.push({ id: 'roster', label: 'Shift Roster', icon: 'calendar-clock', badge: dueRosterCnt });
-    }
-  }
-  if (role === 'admin') {
-    items.push({ id: 'sites', label: 'Sites & Access Setup', icon: 'building-2' });
-    items.push({ id: 'users', label: 'Staff & Access Keys', icon: 'key-round' });
-  }
+  const allowedSiteIds = getUserAllowedSiteIds(currentUser);
+  const newInqCount = (liveInquiries || []).filter(q => (q.status || 'New') === 'New').length;
+  const pendingSiteBills = (state.invoices || []).filter(inv => allowedSiteIds.has(inv.siteId) && getInvoicePaymentStats(inv).balance > 0).length;
+  const dueRosterCnt = countDueShiftRotations();
 
-  document.getElementById('sidebar-nav').innerHTML = items.map(it => {
+  const allNavDefs = [
+    { id: 'dashboard',      label: isBranchIncharge() ? 'Branch Dashboard' : 'Command Dashboard', icon: 'layout-dashboard' },
+    { id: 'attendance',     label: 'Attendance (Site-Wise)', icon: 'calendar-check' },
+    { id: 'advance',        label: 'Advance Payment',        icon: 'hand-coins' },
+    { id: 'invoices',       label: 'Invoices & Bills',       icon: 'file-text' },
+    { id: 'payment',        label: 'Payment Sheet',          icon: 'wallet' },
+    { id: 'site_payments',  label: 'Site Payment Tracker',   icon: 'landmark', badge: pendingSiteBills },
+    { id: 'guards',         label: 'Guard Directory',        icon: 'users' },
+    { id: 'ecr',            label: 'EPF ECR Generator',      icon: 'file-code-2' },
+    { id: 'esic',           label: 'ESIC Excel Generator',   icon: 'file-spreadsheet' },
+    { id: 'roster',         label: 'Shift Roster',           icon: 'calendar-clock', badge: dueRosterCnt },
+    { id: 'pnl',            label: 'Multi-Site P&L',         icon: 'trending-up' },
+    { id: 'summary',        label: 'All-Site Summary',       icon: 'bar-chart-3' },
+    { id: 'inventory',      label: 'Uniform & Kit Store',    icon: 'shirt' },
+    { id: 'request_letter', label: 'Request Letter',         icon: 'mail-plus' },
+    { id: 'inquiries',      label: 'Website Inquiries',      icon: 'message-square-text', badge: newInqCount },
+    { id: 'send_updates',   label: 'Send Updates',           icon: 'send' },
+    { id: 'audit',          label: 'Audit Trail & Feed',     icon: 'scroll-text' },
+    { id: 'sites',          label: 'Branches & Sites Setup', icon: 'building-2' },
+    { id: 'users',          label: 'Staff & Access Keys',    icon: 'key-round' }
+  ];
+
+  const items = allNavDefs.filter(it => hasModulePermission(it.id, currentUser));
+  const activeBranch = getActiveAdminBranch();
+
+  const renderNavBtn = (it) => {
     const active = activeTab === it.id;
     return `
       <button onclick="switchTab('${it.id}')" title="${escapeHtml(it.label)}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition ${
@@ -2709,8 +3089,33 @@ function renderSidebar() {
         <span class="sb-hide-compact truncate flex-1 text-left">${it.label}</span>
         ${it.badge > 0 ? `<span class="sb-hide-compact px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${active ? 'bg-obsidian-950 text-gold-400' : 'bg-crimson-600 text-white'}">${it.badge}</span>` : ''}
       </button>`;
-  }).join('');
+  };
+
+  if (activeBranch) {
+    const brModSet = new Set(Array.isArray(activeBranch.modules) && activeBranch.modules.length ? activeBranch.modules : DEFAULT_BRANCH_MODULES);
+    const branchItems = items.filter(it => brModSet.has(it.id));
+    const hqQuickIds = new Set(['ecr', 'esic', 'sites', 'users']);
+    const hqItems = items.filter(it => hqQuickIds.has(it.id));
+    document.getElementById('sidebar-nav').innerHTML = `
+      <div class="sb-hide-compact mb-2 px-2.5 py-2 rounded-xl bg-purple-50 dark:bg-purple-500/15 border border-purple-200 dark:border-purple-500/35 flex items-center justify-between gap-1.5">
+        <div class="min-w-0">
+          <div class="text-[9px] font-extrabold uppercase tracking-wider text-purple-700 dark:text-purple-300">Active Branch</div>
+          <div class="text-xs font-extrabold text-purple-950 dark:text-white truncate">${escapeHtml(activeBranch.name)}</div>
+        </div>
+        <button type="button" onclick="setHqRegionFilter('ALL')" class="px-2 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[10px] font-extrabold shrink-0 transition" title="Return to Main HQ (All Branches)">← HQ</button>
+      </div>
+      ${branchItems.map(renderNavBtn).join('')}
+      ${hqItems.length ? `
+        <div class="sb-hide-compact pt-3 pb-1 px-2 text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400 border-t border-slate-200 dark:border-slate-800 mt-2">
+          Main HQ (All Branches)
+        </div>
+        ${hqItems.map(renderNavBtn).join('')}
+      ` : ''}`;
+  } else {
+    document.getElementById('sidebar-nav').innerHTML = items.map(renderNavBtn).join('');
+  }
   applySavedCompactSidebar();
+  renderAdminBranchSwitcher();
   renderMobileBottomNav();
   updateComplianceAlertsBadge();
   safeIcons();
@@ -2864,6 +3269,10 @@ function resolveUnsavedModal(choice) {
 }
 
 function switchTab(tab) {
+  if (!hasModulePermission(tab, currentUser)) {
+    showToast('This module is not enabled in your account permissions. Contact Dehri HQ Admin.', 'error');
+    return;
+  }
   if (tab === activeTab) {
     closeMobileSidebar();
     return;
@@ -2902,6 +3311,9 @@ function renderMain() {
     void mc.offsetWidth;
     mc.classList.add('ncss-page-enter');
   }
+  if (!hasModulePermission(activeTab, currentUser)) {
+    activeTab = getDefaultTabForUser(currentUser);
+  }
   if (activeTab === 'dashboard') renderCommandDashboardPage();
   else if (activeTab === 'attendance') renderAttendanceModule();
   else if (activeTab === 'roster') renderShiftRosterPage();
@@ -2921,6 +3333,7 @@ function renderMain() {
   else if (activeTab === 'summary') renderSummaryModule();
   else if (activeTab === 'sites') renderSitesSetupModule();
   else if (activeTab === 'users') renderUsersModule();
+  renderAdminBranchSwitcher();
   updateComplianceAlertsBadge();
   renderMobileBottomNav();
   safeIcons();

@@ -30,31 +30,26 @@ function applySavedCompactSidebar() {
 function renderMobileBottomNav() {
   const nav = document.getElementById('mobile-bottom-nav');
   if (!nav || !currentUser) return;
-  const role = currentUser.role;
-  let btns = [];
-  if (role === 'supervisor') {
-    btns = [
-      { id: 'dashboard', label: 'Command', icon: 'layout-dashboard' },
-      { id: 'attendance', label: 'Attendance', icon: 'calendar-check' }
-    ];
-    if (getRosterEnabledSites().length > 0) {
-      btns.push({ id: 'roster', label: 'Roster', icon: 'calendar-clock' });
-    }
-    btns.push(
-      { action: 'openComplianceDrawer()', label: 'Alerts', icon: 'bell' },
-      { action: 'openCommandPalette()', label: 'Jump', icon: 'search' }
-    );
-  } else {
-    btns = [
-      { id: 'dashboard', label: 'Command', icon: 'layout-dashboard' },
-      { id: 'attendance', label: 'Attendance', icon: 'calendar-check' },
-      { id: 'invoices', label: 'Invoices', icon: 'file-text' },
-      { id: 'payment', label: 'Payroll', icon: 'wallet' },
-      { action: 'openCommandPalette()', label: 'Jump', icon: 'search' }
-    ];
+  const candidates = [
+    { id: 'dashboard',     label: isBranchIncharge() ? 'Branch' : 'Command', icon: 'layout-dashboard' },
+    { id: 'attendance',    label: 'Attendance', icon: 'calendar-check' },
+    { id: 'invoices',      label: 'Invoices',   icon: 'file-text' },
+    { id: 'payment',       label: 'Payroll',    icon: 'wallet' },
+    { id: 'site_payments', label: 'Money',      icon: 'landmark' },
+    { id: 'advance',       label: 'Advance',    icon: 'hand-coins' },
+    { id: 'roster',        label: 'Roster',     icon: 'calendar-clock' }
+  ];
+  const activeBr = getActiveAdminBranch();
+  const brModSet = activeBr && Array.isArray(activeBr.modules) && activeBr.modules.length ? new Set(activeBr.modules) : null;
+  const btns = candidates.filter(c => hasModulePermission(c.id) && (!brModSet || brModSet.has(c.id))).slice(0, 4);
+  if (btns.length < 4) {
+    btns.push({ action: 'openComplianceDrawer()', label: 'Alerts', icon: 'bell' });
   }
-  nav.classList.remove('grid-cols-4', 'grid-cols-5');
-  nav.classList.add(btns.length === 4 ? 'grid-cols-4' : 'grid-cols-5');
+  btns.push({ action: 'openCommandPalette()', label: 'Jump', icon: 'search' });
+
+  nav.classList.remove('grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5');
+  const colCls = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' }[btns.length] || 'grid-cols-5';
+  nav.classList.add(colCls);
   nav.innerHTML = btns.map(b => {
     const isAct = b.id && activeTab === b.id;
     const clickJs = b.id ? `switchTab('${b.id}')` : b.action;
@@ -114,72 +109,70 @@ function openCommandPalette() {
 }
 
 function buildCommandPaletteCatalog() {
-  const role = currentUser?.role || 'supervisor';
-  const isFin = (role === 'admin' || role === 'accountant');
+  const isFin = isFullCompanyRole();
+  const canOpenLedger = isFin || hasModulePermission('guards') || hasModulePermission('payment');
   const items = [];
 
-  // 1. Modules
-  const mods = [
-    { title: 'Command Dashboard', sub: 'Live KPIs, Analytics Charts & Site Readiness', icon: 'layout-dashboard', cat: 'Module', run: () => switchTab('dashboard') },
-    { title: 'Site-Wise Attendance', sub: 'Monthly S/S & S/G Sheets, PDF/Excel Export', icon: 'calendar-check', cat: 'Module', run: () => switchTab('attendance') }
+  // 1. Modules (strictly permission-checked!)
+  const allMods = [
+    { id: 'dashboard',      title: isBranchIncharge() ? 'Branch Dashboard' : 'Command Dashboard', sub: 'Live KPIs, Analytics Charts & Site Readiness', icon: 'layout-dashboard' },
+    { id: 'attendance',     title: 'Site-Wise Attendance', sub: 'Monthly S/S & S/G Sheets, PDF/Excel Export', icon: 'calendar-check' },
+    { id: 'roster',         title: 'Shift Roster (Opt-In Sites)', sub: '8h/12h Timings, 7/15-Day Shift Change Reminder & Live Sync', icon: 'calendar-clock' },
+    { id: 'invoices',       title: 'Invoices & Bills', sub: 'GST & Non-GST Editable Invoice Builder', icon: 'file-text' },
+    { id: 'payment',        title: 'Payment Sheet (Payroll)', sub: 'Monthly Guard Salaries, EPF/ESIC & Payout Slips', icon: 'wallet' },
+    { id: 'advance',        title: 'Advance Payment Ledger', sub: 'Record & Track Monthly Guard Advances', icon: 'hand-coins' },
+    { id: 'site_payments',  title: 'Site Payment Tracker', sub: 'Client Receipts, Deductions & Balances', icon: 'landmark' },
+    { id: 'guards',         title: 'Guard Directory', sub: 'Master Personnel Registry, KYC & Letters', icon: 'users' },
+    { id: 'pnl',            title: 'Multi-Site Monthly P&L Sheet', sub: 'Site-by-Site Revenue, Salary, EPF/ESIC & Margin %', icon: 'trending-up' },
+    { id: 'inventory',      title: 'Uniform & Kit Store', sub: 'Guard Uniform, Boots, Torch & Salary Recovery', icon: 'shirt' },
+    { id: 'ecr',            title: 'EPF ECR Generator', sub: 'Unified All-Regions EPFO #~# Text File Export', icon: 'file-code-2' },
+    { id: 'esic',           title: 'ESIC Excel Generator', sub: 'Unified All-Regions ESIC MC_Template Export', icon: 'file-spreadsheet' },
+    { id: 'summary',        title: 'All-Site Summary & Charts', sub: 'Consolidated Billing, Statutory & Net Cash Summary', icon: 'bar-chart-3' },
+    { id: 'audit',          title: 'Audit Trail & Activity Feed', sub: 'Complete Timeline of Portal Edits & Approvals', icon: 'scroll-text' },
+    { id: 'request_letter', title: 'Request Letter & Proposal Pack', sub: 'One-Page Letter & Financial Quotation Builder', icon: 'mail-plus' },
+    { id: 'send_updates',   title: 'Send Updates (WhatsApp & Email)', sub: 'Share Site Reports to Client Managers', icon: 'send' },
+    { id: 'sites',          title: 'Sites, Regions & Access Setup', sub: 'Add/Edit Client Sites, Regions, Logos & Cycles', icon: 'building-2' },
+    { id: 'users',          title: 'Staff, Branch Incharges & Keys', sub: 'Manage Admin, Branch Incharge, Accountant & Supervisor Keys', icon: 'key-round' }
   ];
-  if (role === 'admin' || (role === 'supervisor' && getRosterEnabledSites().length > 0)) {
-    mods.push({ title: 'Shift Roster (Opt-In Sites)', sub: '8h/12h Timings, 7/15-Day Shift Change Reminder & Live Sync', icon: 'calendar-clock', cat: 'Module', run: () => switchTab('roster') });
-  }
-  if (isFin) {
-    mods.push(
-      { title: 'Invoices & Bills', sub: 'GST & Non-GST Editable Invoice Builder', icon: 'file-text', cat: 'Module', run: () => switchTab('invoices') },
-      { title: 'Payment Sheet (Payroll)', sub: 'Monthly Guard Salaries, EPF/ESIC & Payout Slips', icon: 'wallet', cat: 'Module', run: () => switchTab('payment') },
-      { title: 'Advance Payment Ledger', sub: 'Record & Track Monthly Guard Advances', icon: 'hand-coins', cat: 'Module', run: () => switchTab('advance') },
-      { title: 'Multi-Site Monthly P&L Sheet', sub: 'Site-by-Site Revenue, Salary, EPF/ESIC & Margin %', icon: 'trending-up', cat: 'Module', run: () => switchTab('pnl') },
-      { title: 'Uniform & Kit Store', sub: 'Guard Uniform, Boots, Torch & Salary Recovery', icon: 'shirt', cat: 'Module', run: () => switchTab('inventory') },
-      { title: 'EPF ECR Generator', sub: 'Official EPFO #~# Text File Export', icon: 'file-code-2', cat: 'Module', run: () => switchTab('ecr') },
-      { title: 'ESIC Excel Generator', sub: 'Official ESIC MC_Template Export', icon: 'file-spreadsheet', cat: 'Module', run: () => switchTab('esic') },
-      { title: 'All-Site Summary & Charts', sub: 'Consolidated Billing, Statutory & Net Cash Summary', icon: 'bar-chart-3', cat: 'Module', run: () => switchTab('summary') },
-      { title: 'Guard Directory', sub: 'Master Personnel Registry, KYC & Letters', icon: 'users', cat: 'Module', run: () => switchTab('guards') },
-      { title: 'Site Payment Tracker', sub: 'Client Receipts, Deductions & Balances', icon: 'landmark', cat: 'Module', run: () => switchTab('site_payments') },
-      { title: 'Audit Trail & Activity Feed', sub: 'Complete Timeline of Portal Edits & Approvals', icon: 'scroll-text', cat: 'Module', run: () => switchTab('audit') },
-      { title: 'Request Letter & Proposal Pack', sub: 'One-Page Letter & Financial Quotation Builder', icon: 'mail-plus', cat: 'Module', run: () => switchTab('request_letter') },
-      { title: 'Send Updates (WhatsApp & Email)', sub: 'Share Site Reports to Client Managers', icon: 'send', cat: 'Module', run: () => switchTab('send_updates') }
-    );
-  }
-  if (role === 'admin') {
-    mods.push(
-      { title: 'Sites & Access Setup', sub: 'Add/Edit Client Sites, Logos & Cycles', icon: 'building-2', cat: 'Module', run: () => switchTab('sites') },
-      { title: 'Staff & Access Keys', sub: 'Manage Admin, Accountant & Supervisor Keys', icon: 'key-round', cat: 'Module', run: () => switchTab('users') }
-    );
-  }
-  items.push(...mods);
+  allMods.filter(m => hasModulePermission(m.id)).forEach(m => {
+    items.push({ title: m.title, sub: m.sub, icon: m.icon, cat: 'Module', run: () => switchTab(m.id) });
+  });
 
   // 2. Quick Actions
   items.push(
-    { title: 'Open Compliance & Expiry Alerts', sub: 'Check PSARA, EPF/ESIC/GST Due Dates & Guard KYC', icon: 'bell', cat: 'Action', run: () => openComplianceDrawer() },
-    { title: 'Scan Photo with AI Scanner', sub: 'Extract Attendance or Invoice from Photo', icon: 'sparkles', cat: 'Action', run: () => openAiScannerModal('attendance') },
+    { title: 'Open Compliance & Expiry Alerts', sub: 'Check overdue bills, attendance & guard KYC', icon: 'bell', cat: 'Action', run: () => openComplianceDrawer() },
     { title: 'Toggle Dark / Light Theme', sub: 'Switch portal visual theme', icon: 'sun-moon', cat: 'Action', run: () => toggleTheme() }
   );
+  if (hasModulePermission('attendance') || hasModulePermission('invoices')) {
+    items.push({ title: 'Scan Photo with AI Scanner', sub: 'Extract Attendance or Invoice from Photo', icon: 'sparkles', cat: 'Action', run: () => openAiScannerModal(hasModulePermission('attendance') ? 'attendance' : 'invoice') });
+  }
+  if (hasModulePermission('advance')) {
+    items.push({ title: 'Record Guard Advance Payment', sub: 'Add new monthly advance deduction', icon: 'plus-circle', cat: 'Action', run: () => openAdvanceModal() });
+  }
+  if (hasModulePermission('inventory')) {
+    items.push({ title: 'Issue Uniform / Kit Item to Guard', sub: 'Record shirt/boots/torch issue & deduction', icon: 'shirt', cat: 'Action', run: () => openUniformIssueModal() });
+  }
   if (isFin) {
-    items.push(
-      { title: 'Record Guard Advance Payment', sub: 'Add new monthly advance deduction', icon: 'plus-circle', cat: 'Action', run: () => openAdvanceModal() },
-      { title: 'Issue Uniform / Kit Item to Guard', sub: 'Record shirt/boots/torch issue & deduction', icon: 'shirt', cat: 'Action', run: () => openUniformIssueModal() },
-      { title: 'Download Full JSON Database Backup', sub: 'Save complete local backup file', icon: 'hard-drive-download', cat: 'Action', run: () => exportPortalJsonBackup() }
-    );
+    items.push({ title: 'Download Full JSON Database Backup', sub: 'Save complete local backup file', icon: 'hard-drive-download', cat: 'Action', run: () => exportPortalJsonBackup() });
   }
 
   // 3. Accessible Sites
-  getAccessibleSites().forEach(s => {
-    items.push({
-      title: s.name,
-      sub: `Client Site • ${s.city || ''} • Open Attendance`,
-      icon: 'map-pin',
-      cat: 'Site',
-      run: () => { activeTab = 'attendance'; renderSidebar(); openSiteAttendance(s.id); }
+  const accSites = getAccessibleSites();
+  const accSiteIds = new Set(accSites.map(s => s.id));
+  if (hasModulePermission('attendance')) {
+    accSites.forEach(s => {
+      items.push({
+        title: s.name,
+        sub: `${getSiteRegion(s)} • ${s.city || ''} • Open Attendance`,
+        icon: 'map-pin',
+        cat: 'Site',
+        run: () => { activeTab = 'attendance'; renderSidebar(); openSiteAttendance(s.id); }
+      });
     });
-  });
+  }
 
-  // 4. Guards (Filtered to accessible sites for supervisor)
-  const accSiteIds = new Set(getAccessibleSites().map(s => s.id));
-  (state.personnel || []).forEach(p => {
-    if (role === 'supervisor' && p.siteId && !accSiteIds.has(p.siteId)) return;
+  // 4. Accessible Guards
+  getAccessiblePersonnel().forEach(p => {
     const sName = (state.sites.find(x => x.id === p.siteId)?.name) || 'Unassigned';
     items.push({
       title: `${p.name} (${p.rank || 'S/G'})`,
@@ -187,15 +180,15 @@ function buildCommandPaletteCatalog() {
       icon: 'user',
       cat: 'Guard',
       run: () => {
-        if (isFin) openGuardLedgerModal(p.pk);
-        else { activeTab = 'attendance'; renderSidebar(); if (p.siteId) openSiteAttendance(p.siteId); }
+        if (canOpenLedger) openGuardLedgerModal(p.pk);
+        else if (hasModulePermission('attendance')) { activeTab = 'attendance'; renderSidebar(); if (p.siteId) openSiteAttendance(p.siteId); }
       }
     });
   });
 
-  // 5. Invoices (Admin & Accountant only)
-  if (isFin) {
-    (state.invoices || []).forEach(inv => {
+  // 5. Invoices (Scoped strictly to accessible sites if user has invoices permission)
+  if (hasModulePermission('invoices')) {
+    (state.invoices || []).filter(inv => accSiteIds.has(inv.siteId)).forEach(inv => {
       const sName = (state.sites.find(x => x.id === inv.siteId)?.name) || 'Site';
       const st = getInvoicePaymentStats(inv);
       items.push({
@@ -358,7 +351,7 @@ function computeComplianceAlerts() {
     }
 
     // 3. Overdue Client Invoices (30+ Days Unpaid / Partial)
-    (state.invoices || []).forEach(inv => {
+    (state.invoices || []).filter(inv => accSiteIds.has(inv.siteId)).forEach(inv => {
       const st = getInvoicePaymentStats(inv);
       if (st.balance <= 0) return;
       const invDate = parseFlexibleDate(inv.date) || new Date(Number((inv.month || '2026-01').split('-')[0]), Number((inv.month || '2026-01').split('-')[1]), 1);
@@ -751,21 +744,27 @@ function computeSiteMonthPnL(siteId, ym) {
 function renderCommandDashboardPage() {
   const container = document.getElementById('main-content');
   const role = currentUser.role;
+  const isBI = isBranchIncharge();
   const isSup = (role === 'supervisor');
+  const showFinance = isFullCompanyRole() || (isBI && (hasModulePermission('invoices') || hasModulePermission('payment') || hasModulePermission('site_payments') || hasModulePermission('advance')));
   const today = getTodayDate();
   const currYM = ymString(today);
   const tDay = today.getDate();
+  const allUserSites = getAccessibleSites('ALL_RAW');
   const accSites = getAccessibleSites();
   const accSiteIds = new Set(accSites.map(s => s.id));
+  const activeRegionLabel = isBI ? getUserRegionSummary() : (hqRegionFilter === 'ALL' ? 'All Regions' : hqRegionFilter);
 
   setHeader(
-    isSup ? 'Site Command Center' : 'Executive Command Dashboard',
-    isSup ? 'Live deployment readiness, daily attendance & site compliance monitor'
-          : 'Live N.C.S.S. tactical operations, analytics charts, collections & profitability'
+    isBI ? `Branch Command Dashboard — ${activeRegionLabel}` : (isSup ? 'Site Command Center' : 'Executive Command Dashboard'),
+    isBI ? `Live ${activeRegionLabel} ledger, attendance, billing & collections`
+         : (isSup ? 'Live deployment readiness, daily attendance & site compliance monitor'
+                  : 'Live N.C.S.S. tactical operations, analytics charts, collections & profitability')
   );
 
-  // Compute Core Live Metrics
-  const activePersonnel = (state.personnel || []).filter(p => (p.status || 'Active') === 'Active' && (!isSup || !p.siteId || accSiteIds.has(p.siteId)));
+  // Compute Core Live Metrics (Strictly scoped to accSites!)
+  const scopedPeople = isFullCompanyRole() ? getAccessiblePersonnel(hqRegionFilter) : getAccessiblePersonnel();
+  const activePersonnel = scopedPeople.filter(p => (p.status || 'Active') === 'Active');
   const ssCount = activePersonnel.filter(p => p.rank === 'S/S').length;
   const sgCount = activePersonnel.filter(p => (p.rank || 'S/G') !== 'S/S').length;
 
@@ -792,11 +791,11 @@ function renderCommandDashboardPage() {
   });
   const todayPresentPct = todayExpected > 0 ? Math.round((todayPresent / todayExpected) * 100) : 0;
 
-  // Financial KPIs (Admin & Accountant ONLY)
+  // Financial KPIs (Strictly scoped to accSites — Dehri HQ All Regions OR selected Region OR Branch Incharge's branch!)
   let totalPendingCollection = 0, totalCollectedAll = 0, overdue30Amt = 0, overdueCount = 0;
   let currMonthProfit = 0, currMonthRev = 0, totalPendingAdvances = 0;
-  if (!isSup) {
-    (state.invoices || []).forEach(inv => {
+  if (showFinance) {
+    (state.invoices || []).filter(inv => accSiteIds.has(inv.siteId)).forEach(inv => {
       const st = getInvoicePaymentStats(inv);
       totalCollectedAll += st.totalPaid;
       totalPendingCollection += st.balance;
@@ -813,7 +812,6 @@ function renderCommandDashboardPage() {
       currMonthRev += pnl.revenueExGst;
       currMonthProfit += pnl.netProfit;
     });
-    // If current month has no invoices yet, preview previous month P&L so dashboard is insightful
     const activePnlMonth = currMonthRev > 0 ? currYM : shiftMonth(currYM, -1);
     if (activePnlMonth !== currYM) {
       currMonthRev = 0; currMonthProfit = 0;
@@ -823,9 +821,9 @@ function renderCommandDashboardPage() {
         currMonthProfit += pnl.netProfit;
       });
     }
-    (state.personnel || []).forEach(p => {
+    scopedPeople.forEach(p => {
       const b = getGuardLedgerBalance(p.pk);
-      if (b.pendingAdvance > 0) totalPendingAdvances += b.pendingAdvance;
+      if (b.pendingAdvanceBalance > 0) totalPendingAdvances += b.pendingAdvanceBalance;
     });
   }
 
@@ -842,42 +840,59 @@ function renderCommandDashboardPage() {
           <div class="space-y-1.5">
             <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-400/15 border border-gold-400/40 text-gold-400 text-[10.5px] font-extrabold uppercase tracking-wider">
               <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              N.C.S.S. Tactical Command • ${escapeHtml(role.toUpperCase())} MODE • ${liveTimeStr}
+              ${escapeHtml(activeRegionLabel)} • ${escapeHtml(getRoleDisplayName(role).toUpperCase())} • ${liveTimeStr}
             </div>
             <h1 class="font-display text-3xl sm:text-4xl font-bold uppercase tracking-wide leading-tight">
-              ${greeting}, <span class="text-gold-400">${escapeHtml(currentUser.name.split(' ')[0])}</span>
+              ${greeting}, <span class="text-gold-400">${escapeHtml(currentUser.name || 'User')}</span>
             </h1>
             <p class="text-xs sm:text-sm text-slate-300 max-w-2xl">
-              Monitoring <strong>${accSites.length}</strong> client site(s) and <strong>${activePersonnel.length}</strong> active personnel (${ssCount} S/S, ${sgCount} S/G).
+              Monitoring <strong>${accSites.length}</strong> client site(s) in <strong>${escapeHtml(activeRegionLabel)}</strong> and <strong>${activePersonnel.length}</strong> active personnel (${ssCount} S/S, ${sgCount} S/G).
               Press <kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-[10px] font-mono text-gold-400">Ctrl+K</kbd> anytime to jump anywhere in 1 second.
             </p>
+            ${isFullCompanyRole() ? (() => {
+              const regs = getAllOperationalRegions();
+              return `
+                <div class="flex flex-wrap items-center gap-1.5 pt-2">
+                  <span class="text-[10px] font-extrabold uppercase text-slate-400 mr-1">Operational Center:</span>
+                  <button type="button" onclick="setHqRegionFilter('ALL')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${hqRegionFilter==='ALL' ? 'bg-gold-400 text-obsidian-950 shadow' : 'bg-white/10 hover:bg-white/20 text-slate-200 border border-white/15'}">All Regions (${allUserSites.length})</button>
+                  ${regs.map(r => {
+                    const cnt = allUserSites.filter(s => getSiteRegion(s) === r).length;
+                    return `<button type="button" onclick="setHqRegionFilter(${JSON.stringify(r)})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${hqRegionFilter===r ? 'bg-purple-500 text-white shadow' : 'bg-white/10 hover:bg-white/20 text-slate-200 border border-white/15'}">${escapeHtml(r)} (${cnt})</button>`;
+                  }).join('')}
+                </div>`;
+            })() : ''}
           </div>
           <div class="flex flex-wrap gap-2 shrink-0">
-            <button type="button" onclick="switchTab('attendance')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 hover:from-gold-400 hover:to-amber-400 text-obsidian-950 text-xs font-extrabold shadow-lg inline-flex items-center gap-1.5 transition">
-              <i data-lucide="calendar-check" class="w-4 h-4"></i> Mark Attendance
-            </button>
-            ${!isSup ? `
+            ${hasModulePermission('attendance') ? `
+              <button type="button" onclick="switchTab('attendance')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 hover:from-gold-400 hover:to-amber-400 text-obsidian-950 text-xs font-extrabold shadow-lg inline-flex items-center gap-1.5 transition">
+                <i data-lucide="calendar-check" class="w-4 h-4"></i> Mark Attendance
+              </button>` : ''}
+            ${hasModulePermission('invoices') ? `
               <button type="button" onclick="switchTab('invoices')" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 transition">
                 <i data-lucide="file-plus-2" class="w-4 h-4 text-emerald-400"></i> Invoices
-              </button>
+              </button>` : ''}
+            ${hasModulePermission('advance') ? `
               <button type="button" onclick="openAdvanceModal()" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 transition">
                 <i data-lucide="hand-coins" class="w-4 h-4 text-amber-300"></i> Record Advance
-              </button>
+              </button>` : ''}
+            ${hasModulePermission('site_payments') && isBI ? `
+              <button type="button" onclick="switchTab('site_payments')" class="px-3.5 py-2.5 rounded-xl bg-emerald-600/85 hover:bg-emerald-600 border border-emerald-400/40 text-white text-xs font-bold inline-flex items-center gap-1.5 transition">
+                <i data-lucide="landmark" class="w-4 h-4"></i> Money Received
+              </button>` : ''}
+            ${isFullCompanyRole() ? `
               <button type="button" onclick="openAiScannerModal('attendance')" class="px-3.5 py-2.5 rounded-xl bg-blue-600/80 hover:bg-blue-600 border border-blue-400/40 text-white text-xs font-bold inline-flex items-center gap-1.5 transition">
                 <i data-lucide="sparkles" class="w-4 h-4"></i> AI Scan
-              </button>
-            ` : `
+              </button>` : `
               <button type="button" onclick="openComplianceDrawer()" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 transition">
                 <i data-lucide="bell" class="w-4 h-4 text-gold-400"></i> View Alerts
-              </button>
-            `}
+              </button>`}
           </div>
         </div>
       </div>
 
       <!-- LIVE ANIMATED KPI CARDS -->
-      <div class="grid grid-cols-2 ${isSup ? 'lg:grid-cols-3' : 'lg:grid-cols-5'} gap-3.5">
-        <div onclick="switchTab('${isSup ? 'attendance' : 'guards'}')" class="cursor-pointer ncss-glass ncss-kpi-card rounded-2xl p-4 border-l-4 border-l-amber-500">
+      <div class="grid grid-cols-2 ${!showFinance ? 'lg:grid-cols-3' : 'lg:grid-cols-5'} gap-3.5">
+        <div onclick="switchTab('${hasModulePermission('guards') ? 'guards' : 'attendance'}')" class="cursor-pointer ncss-glass ncss-kpi-card rounded-2xl p-4 border-l-4 border-l-amber-500">
           <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
             <span>Active Strength</span>
             <i data-lucide="users" class="w-4 h-4 text-amber-500"></i>
@@ -895,8 +910,8 @@ function renderCommandDashboardPage() {
           <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-semibold">${todayPresent} / ${todayExpected || activePersonnel.length} marked today</div>
         </div>
 
-        ${!isSup ? `
-          <div onclick="switchTab('site_payments')" class="cursor-pointer ncss-glass ncss-kpi-card rounded-2xl p-4 border-l-4 border-l-crimson-500">
+        ${showFinance ? `
+          <div onclick="if(hasModulePermission('site_payments')) switchTab('site_payments')" class="cursor-pointer ncss-glass ncss-kpi-card rounded-2xl p-4 border-l-4 border-l-crimson-500">
             <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
               <span>Pending Collection</span>
               <i data-lucide="landmark" class="w-4 h-4 text-crimson-500"></i>
@@ -905,7 +920,7 @@ function renderCommandDashboardPage() {
             <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-semibold">${overdueCount} bill(s) 30+ days overdue</div>
           </div>
 
-          <div onclick="switchTab('pnl')" class="cursor-pointer ncss-glass ncss-kpi-card rounded-2xl p-4 border-l-4 border-l-blue-500">
+          <div onclick="if(hasModulePermission('pnl')) switchTab('pnl'); else if(hasModulePermission('site_payments')) switchTab('site_payments')" class="cursor-pointer ncss-glass ncss-kpi-card rounded-2xl p-4 border-l-4 border-l-blue-500">
             <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
               <span>Est. Monthly Margin</span>
               <i data-lucide="trending-up" class="w-4 h-4 text-blue-500"></i>
@@ -914,7 +929,7 @@ function renderCommandDashboardPage() {
             <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-semibold">Click for Site-Wise P&amp;L →</div>
           </div>
 
-          <div onclick="switchTab('advance')" class="cursor-pointer ncss-glass ncss-kpi-card rounded-2xl p-4 border-l-4 border-l-purple-500 col-span-2 lg:col-span-1">
+          <div onclick="if(hasModulePermission('advance')) switchTab('advance')" class="cursor-pointer ncss-glass ncss-kpi-card rounded-2xl p-4 border-l-4 border-l-purple-500 col-span-2 lg:col-span-1">
             <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
               <span>Pending Advances</span>
               <i data-lucide="hand-coins" class="w-4 h-4 text-purple-500"></i>
@@ -935,7 +950,7 @@ function renderCommandDashboardPage() {
       </div>
 
       <!-- INTERACTIVE VISUAL ANALYTICS CHARTS (A2) -->
-      ${!isSup ? `
+      ${showFinance ? `
         <div class="grid lg:grid-cols-12 gap-4">
           <!-- Chart 1: Revenue vs Salary vs Net Profit (6 Months) -->
           <div class="lg:col-span-5 ncss-glass rounded-2xl p-5 flex flex-col">
@@ -944,7 +959,7 @@ function renderCommandDashboardPage() {
                 <h3 class="font-display text-lg font-bold uppercase text-slate-900 dark:text-white leading-none">Revenue vs. Salary vs. Profit</h3>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">6-Month Financial Trend (Ex-GST Revenue &amp; Net Margin)</p>
               </div>
-              <button type="button" onclick="switchTab('pnl')" class="text-[11px] font-bold text-amber-600 dark:text-gold-400 hover:underline">Full P&amp;L →</button>
+              ${hasModulePermission('pnl') ? `<button type="button" onclick="switchTab('pnl')" class="text-[11px] font-bold text-amber-600 dark:text-gold-400 hover:underline">Full P&amp;L →</button>` : ''}
             </div>
             <div class="relative h-60 flex-1"><canvas id="dash-chart-trend"></canvas></div>
           </div>
@@ -995,7 +1010,7 @@ function renderCommandDashboardPage() {
           <div class="grid sm:grid-cols-2 gap-3">
             ${siteComplianceArr.map(item => {
               const s = item.site;
-              const sitePendingInvs = !isSup ? (state.invoices || []).filter(i => i.siteId === s.id && getInvoicePaymentStats(i).balance > 0) : [];
+              const sitePendingInvs = showFinance ? (state.invoices || []).filter(i => i.siteId === s.id && getInvoicePaymentStats(i).balance > 0) : [];
               const sitePendingAmt = sitePendingInvs.reduce((sum, i) => sum + getInvoicePaymentStats(i).balance, 0);
               const latestPendingInv = sitePendingInvs[0];
               return `
@@ -1003,7 +1018,7 @@ function renderCommandDashboardPage() {
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                       <div class="font-bold text-sm text-slate-900 dark:text-white truncate">${escapeHtml(s.name)}</div>
-                      <div class="text-[11px] text-slate-500 truncate">${escapeHtml(s.city || '')} &bull; ${formatAttendanceCycleBadge(s)}</div>
+                      <div class="text-[11px] text-slate-500 truncate"><span class="font-bold text-purple-600 dark:text-purple-300">${escapeHtml(getSiteRegion(s))}</span> &bull; ${escapeHtml(s.city || '')}</div>
                     </div>
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${item.compPct >= 80 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : (item.compPct >= 40 ? 'bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400' : 'bg-red-100 text-crimson-700 dark:bg-crimson-600/20 dark:text-red-300')}">${item.compPct}% Marked</span>
                   </div>
@@ -1012,12 +1027,12 @@ function renderCommandDashboardPage() {
                   </div>
                   <div class="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
                     <span>Today: <strong>${item.presentToday}/${item.guardsCount}</strong> Present</span>
-                    ${!isSup ? `<span class="${sitePendingAmt > 0 ? 'text-crimson-600 dark:text-red-400 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}">${sitePendingAmt > 0 ? 'Due ₹' + sitePendingAmt.toLocaleString('en-IN') : 'All Cleared'}</span>` : ''}
+                    ${showFinance ? `<span class="${sitePendingAmt > 0 ? 'text-crimson-600 dark:text-red-400 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}">${sitePendingAmt > 0 ? 'Due ₹' + sitePendingAmt.toLocaleString('en-IN') : 'All Cleared'}</span>` : ''}
                   </div>
                   <div class="flex flex-wrap gap-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-800">
                     <button type="button" onclick="activeTab='attendance'; renderSidebar(); openSiteAttendance('${s.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-gold-400 text-obsidian-950 text-[10.5px] font-extrabold">Attendance</button>
                     ${s.shiftRosterEnabled ? `<button type="button" onclick="rosterSelectedSiteId='${s.id}'; rosterSelectedMonth='${currYM}'; switchTab('roster')" class="px-2.5 py-1 rounded-lg bg-blue-100 hover:bg-blue-600 text-blue-800 hover:text-white dark:bg-blue-500/20 dark:text-blue-300 text-[10.5px] font-bold transition">Shift Roster</button>` : ''}
-                    ${!isSup && latestPendingInv ? `<button type="button" onclick="openWhatsAppReminderForInvoice('${latestPendingInv.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-600 text-emerald-800 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-300 text-[10.5px] font-bold transition">WhatsApp Remind</button>` : ''}
+                    ${showFinance && latestPendingInv ? `<button type="button" onclick="openWhatsAppReminderForInvoice('${latestPendingInv.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-600 text-emerald-800 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-300 text-[10.5px] font-bold transition">WhatsApp Remind</button>` : ''}
                   </div>
                 </div>`;
             }).join('')}
@@ -1044,7 +1059,7 @@ function renderCommandDashboardPage() {
             </div>
           </div>
 
-          ${!isSup ? `
+          ${hasModulePermission('audit') ? `
             <div class="ncss-glass rounded-2xl p-5 space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="font-display text-lg font-bold uppercase text-slate-900 dark:text-white leading-none flex items-center gap-1.5">
@@ -1106,7 +1121,7 @@ function renderCommandDashboardPage() {
       });
     }
 
-    if (!isSup) {
+    if (showFinance) {
       // Chart 1: 6-Month Revenue vs Salary vs Profit
       const months6 = [];
       for (let i = 5; i >= 0; i--) months6.push(shiftMonth(currYM, -i));

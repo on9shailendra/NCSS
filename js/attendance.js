@@ -3,11 +3,15 @@
 // =========================================================================
 function renderAttendanceModule() {
   const container = document.getElementById('main-content');
+  const allAccessibleSites = getAccessibleSites('ALL_RAW');
   const sites = getAccessibleSites();
 
   // LEVEL 1: SITES CARDS
   if (!selectedSiteId) {
-    setHeader('Site-Wise Attendance', 'Select any site to Create New Month (Auto-Copy S/S & S/G), View Old Months, or Export PDF/Excel');
+    setHeader(
+      isBranchIncharge() ? `Branch Attendance (${getUserRegionSummary()})` : 'Site-Wise Attendance',
+      'Select any site to Create New Month (Auto-Copy S/S & S/G), View Old Months, or Export PDF/Excel'
+    );
 
     const cards = sites.map(site => {
       const siteSheets = getSiteSheetsSorted(site.id);
@@ -32,6 +36,9 @@ function renderAttendanceModule() {
             <h3 class="font-display text-xl font-bold uppercase text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-gold-400 transition">${site.name}</h3>
             <p class="text-xs text-slate-500 mt-0.5">${site.city} &bull; ${siteSheets.length} Month(s)</p>
             <div class="mt-1.5 flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${getSiteRegion(site) === DEFAULT_OPERATIONAL_REGION ? 'bg-amber-100 text-amber-900 dark:bg-gold-400/20 dark:text-gold-400' : 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300'}">
+                ${escapeHtml(getSiteRegion(site))}
+              </span>
               <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${getSiteAttendanceStartDay(site) > 1 ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30' : 'bg-slate-100 text-slate-600 dark:bg-obsidian-800 dark:text-slate-400'}">
                 ${formatAttendanceCycleBadge(site)}
               </span>
@@ -78,12 +85,24 @@ function renderAttendanceModule() {
             <i data-lucide="sparkles" class="w-4 h-4 text-gold-400"></i> AI Scan Attendance Photo
           </button>
           ${currentUser.role === 'admin' ? `
-            <button onclick="openSiteModal()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 text-obsidian-950 text-xs font-bold shadow inline-flex items-center gap-1.5">
-              <i data-lucide="plus" class="w-4 h-4"></i> Add New Site
+            <button onclick="openSiteModal(null, hqRegionFilter !== 'ALL' ? hqRegionFilter : null)" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 text-obsidian-950 text-xs font-bold shadow inline-flex items-center gap-1.5">
+              <i data-lucide="plus" class="w-4 h-4"></i> ${hqRegionFilter !== 'ALL' ? 'Add Site in ' + escapeHtml(hqRegionFilter) : 'Add New Site'}
             </button>` : ''}
         </div>
       </div>
-      <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">${cards || '<p class="text-sm text-slate-500">No sites assigned to your account.</p>'}</div>
+      ${isFullCompanyRole() ? (() => {
+        const regs = getAllOperationalRegions();
+        return `
+          <div class="flex flex-wrap items-center gap-1.5 mb-4">
+            <span class="text-[10.5px] font-extrabold uppercase text-slate-400 mr-1">Region:</span>
+            <button type="button" onclick="setHqRegionFilter('ALL')" class="px-3 py-1 rounded-xl text-xs font-bold transition ${hqRegionFilter==='ALL' ? 'bg-amber-500 text-obsidian-950 shadow' : 'bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}">All Regions (${allAccessibleSites.length})</button>
+            ${regs.map(r => {
+              const cnt = allAccessibleSites.filter(s => getSiteRegion(s) === r).length;
+              return `<button type="button" onclick="setHqRegionFilter(${JSON.stringify(r)})" class="px-3 py-1 rounded-xl text-xs font-bold transition ${hqRegionFilter===r ? 'bg-purple-600 text-white shadow' : 'bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-purple-400'}">${escapeHtml(r)} (${cnt})</button>`;
+            }).join('')}
+          </div>`;
+      })() : ''}
+      <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">${cards || '<p class="text-sm text-slate-500">No sites in this region / assigned to your account.</p>'}</div>
     `;
     return;
   }
@@ -224,7 +243,9 @@ function renderAttendanceModule() {
           <div>
             ${isSupervisor
               ? `<strong>3-Day Auto-Lock (Supervisor):</strong> Sirf <strong>${lockStart.toLocaleDateString('en-IN',{day:'2-digit',month:'short'})}</strong> se <strong>${today.toLocaleDateString('en-IN',{day:'2-digit',month:'short'})}</strong> tak ki dates editable hain. Guard/Supervisor delete sirf Admin kar sakta hai.`
-              : `<strong>Admin Full Access:</strong> Kisi bhi date ko edit kar sakte hain, resigned S/S ya S/G ko current month se delete kar sakte hain, aur <strong>Create / Edit Invoice</strong> se custom monthly wage & GST bill bana sakte hain.`}
+              : (isBranchIncharge()
+                  ? `<strong>Branch Incharge Access (${escapeHtml(getSiteRegion(site))}):</strong> Aap kisi bhi date ki attendance create, mark aur <strong>Branch Verify / Approve</strong> kar sakte hain. <strong>Final Lock, Unlock &amp; Delete</strong> sirf Main Dehri HQ (Admin) ke paas hai.`
+                  : `<strong>Admin Full Access:</strong> Kisi bhi date ko edit kar sakte hain, resigned S/S ya S/G ko current month se delete kar sakte hain, aur <strong>Create / Edit Invoice</strong> se custom monthly wage & GST bill bana sakte hain.`)}
           </div>
         </div>
 
@@ -241,12 +262,12 @@ function renderAttendanceModule() {
           </div>
           <div class="flex flex-wrap gap-2">
             ${!currentSheet.supervisorVerified ? `
-              <button onclick="verifySheetSupervisor('${currentSheet.id}')" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">Verify Month</button>` : ''}
+              <button onclick="verifySheetSupervisor('${currentSheet.id}')" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">${isBranchIncharge() ? 'Branch Approve (Verify)' : 'Verify Month'}</button>` : ''}
             ${isAdmin && !currentSheet.adminApproved ? `
-              <button onclick="approveSheetAdmin('${currentSheet.id}')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 transition"><i data-lucide="lock" class="w-3.5 h-3.5"></i> Admin Approve & Lock</button>` : ''}
+              <button onclick="approveSheetAdmin('${currentSheet.id}')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 transition"><i data-lucide="lock" class="w-3.5 h-3.5"></i> Admin Approve &amp; Final Lock</button>` : ''}
             ${isAdmin && currentSheet.adminApproved ? `
               <button onclick="requestAdminUnlock('attendance','${currentSheet.id}')" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-gold-400 text-obsidian-950 text-xs font-extrabold inline-flex items-center gap-1 shadow transition"><i data-lucide="lock-open" class="w-3.5 h-3.5"></i> Unlock to Edit</button>` : ''}
-            ${(isAdmin || currentUser.role === 'accountant') ? `
+            ${hasModulePermission('invoices') ? `
               <button onclick="openInvoiceEditorFromSheet('${currentSheet.id}')" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 hover:from-gold-400 hover:to-amber-400 text-obsidian-950 text-xs font-bold shadow inline-flex items-center gap-1.5 transition">
                 <i data-lucide="file-pen-line" class="w-3.5 h-3.5"></i> Create / Edit Invoice →
               </button>` : ''}
@@ -934,8 +955,9 @@ function openGuardModal(siteId, month, guardPk = null, defaultRank = 'S/G', cont
   document.getElementById('guard-context-month').value = month || ymString(getTodayDate());
   document.getElementById('guard-edit-pk').value = guardPk || '';
 
-  document.getElementById('guard-primary-site').innerHTML = state.sites
-    .map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+  const modalSites = getAccessibleSites();
+  document.getElementById('guard-primary-site').innerHTML = (modalSites.length ? modalSites : state.sites)
+    .map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(getSiteRegion(s))})</option>`).join('');
 
   const pickerBox = document.getElementById('guard-existing-picker-box');
   const subLine = document.getElementById('guard-modal-sub');
@@ -994,7 +1016,7 @@ function openGuardModal(siteId, month, guardPk = null, defaultRank = 'S/G', cont
         const ps = getOrCreatePaymentSheet(siteId, month, false);
         if (ps) ps.rows.forEach(r => existingIds.add(r.pk));
       }
-      cachedAvailableGuardsForModal = (state.personnel || []).filter(p => !existingIds.has(p.pk));
+      cachedAvailableGuardsForModal = getAccessiblePersonnel().filter(p => !existingIds.has(p.pk));
       if (cachedAvailableGuardsForModal.length > 0) {
         pickerBox.classList.remove('hidden');
         const filterEl = document.getElementById('guard-existing-filter');

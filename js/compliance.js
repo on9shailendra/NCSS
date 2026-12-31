@@ -128,8 +128,14 @@ function resolveEcrGrossFromDuty(rawWorkDays, ecrMonthDays, fullMonthlySalary, e
   };
 }
 
-// Gather all EPF-cut employees across ALL sites for a given month from Payment Sheet
+let ecrFilterRegion = 'ALL';
+let esicFilterRegion = 'ALL';
+
+// Gather all EPF-cut employees across ALL sites & ALL operational regions (Dehri + Patna + All Branches) into ONE unified monthly file
 function gatherMonthlyEpfStaffFromPayroll(month, applyCap15k = true, pctCfg = DEFAULT_ECR_PCT, overrideMonthDays = null) {
+  if (typeof consolidateMultiSitePaymentSheetsForMonth === 'function') {
+    consolidateMultiSitePaymentSheetsForMonth(month, { forceSyncAttendance: false, createMissingSheets: true, saveIfChanged: false });
+  }
   const mDays = Math.max(1, Number(overrideMonthDays) || 26);
   const byPk = new Map();
   const disabledOnPayrollPks = new Set();
@@ -156,30 +162,79 @@ function gatherMonthlyEpfStaffFromPayroll(month, applyCap15k = true, pctCfg = DE
       const earnedGross = Math.max(0, Math.round(calc.earned));
       const rowMonthlySal = Math.max(0, Math.round(Number(calc.effectiveMonthlySalary) || Number(pRow.monthlySalary) || Number(p.monthlySalary) || 0));
 
+      const bd = (typeof getPaymentRowSiteBreakdown === 'function')
+        ? getPaymentRowSiteBreakdown(pRow, site.id, month)
+        : { breakdown: [{ siteId: site.id, siteName: site.name, days: wd }] };
+      const rowSiteNames = Array.from(new Set((bd.breakdown || []).map(b => b.siteName || site.name).filter(Boolean)));
+      const rowRegions = Array.from(new Set((bd.breakdown || []).map(b => getSiteRegion(b.siteId || site.id)).filter(Boolean)));
+      if (!rowSiteNames.length) rowSiteNames.push(site.name);
+      if (!rowRegions.length) rowRegions.push(getSiteRegion(site));
+
       if (!byPk.has(pRow.pk)) {
         byPk.set(pRow.pk, {
           pk: pRow.pk,
           code: p.code || '',
           uan: sanitizeEcrUan(p.uan || ''),
           name: sanitizeEcrName(p.name || 'UNKNOWN STAFF'),
-          dept: site.name,
+          dept: rowSiteNames.join(' + '),
+          region: rowRegions.join(' + '),
+          regions: [...rowRegions],
           rank: p.rank || 'S/G',
           source: 'payroll',
           rawWorkDays: wd,
           fullMonthlySalary: rowMonthlySal,
           earnedGross: earnedGross,
-          sites: [site.name]
+          sites: [...rowSiteNames]
         });
       } else {
         const agg = byPk.get(pRow.pk);
         agg.rawWorkDays += wd;
         agg.earnedGross += earnedGross;
         agg.fullMonthlySalary = Math.max(agg.fullMonthlySalary, rowMonthlySal);
-        if (!agg.sites.includes(site.name)) {
-          agg.sites.push(site.name);
-          agg.dept = agg.sites.join(' + ');
-        }
+        rowSiteNames.forEach(sn => {
+          if (!agg.sites.includes(sn)) agg.sites.push(sn);
+        });
+        rowRegions.forEach(rg => {
+          if (!agg.regions.includes(rg)) agg.regions.push(rg);
+        });
+        agg.dept = agg.sites.join(' + ');
+        agg.region = agg.regions.join(' + ');
       }
+    });
+  });
+
+  // Also catch any EPF-enabled guard freshly added to ANY branch's Attendance sheet (e.g. Patna) before Sync Attendance was clicked
+  (state.sheets || []).forEach(sh => {
+    if (sh.month !== month) return;
+    const site = (state.sites || []).find(s => s.id === sh.siteId);
+    if (!site) return;
+    const dim = Math.max(1, getSiteAttendanceSlots(site, month).totalDays || daysInMonth(month));
+    (sh.guards || []).map(resolveGuard).forEach(g => {
+      if (byPk.has(g.pk) || disabledOnPayrollPks.has(g.pk)) return;
+      const p = getPersonnelByPK(g.pk);
+      if (!p || !p.epfEnabled) return;
+      const attInfo = (typeof getGuardMonthlySiteDuties === 'function')
+        ? getGuardMonthlySiteDuties(g.pk, month)
+        : { totalDuties: computeGuardRow(g).totalDuties, breakdown: [{ siteId: site.id, siteName: site.name, days: computeGuardRow(g).totalDuties }] };
+      const sal = Math.max(0, Math.round(Number(p.monthlySalary) || 0));
+      const earned = Math.round((attInfo.totalDuties / dim) * sal);
+      const sNames = Array.from(new Set(attInfo.breakdown.map(b => b.siteName || site.name)));
+      const rNames = Array.from(new Set(attInfo.breakdown.map(b => getSiteRegion(b.siteId || site.id))));
+      byPk.set(g.pk, {
+        pk: g.pk,
+        code: p.code || '',
+        uan: sanitizeEcrUan(p.uan || ''),
+        name: sanitizeEcrName(p.name || 'UNKNOWN STAFF'),
+        dept: sNames.join(' + ') || site.name,
+        region: rNames.join(' + ') || getSiteRegion(site),
+        regions: rNames.length ? rNames : [getSiteRegion(site)],
+        rank: p.rank || 'S/G',
+        source: 'payroll',
+        rawWorkDays: attInfo.totalDuties,
+        fullMonthlySalary: sal,
+        earnedGross: earned,
+        sites: sNames.length ? sNames : [site.name]
+      });
     });
   });
 
@@ -206,6 +261,7 @@ function gatherMonthlyEpfStaffFromPayroll(month, applyCap15k = true, pctCfg = DE
       uan: item.uan,
       name: item.name,
       dept: item.dept,
+      region: item.region || DEFAULT_OPERATIONAL_REGION,
       rank: item.rank,
       source: 'payroll',
       rawWorkDays: Math.round(item.rawWorkDays * 10) / 10,
@@ -352,6 +408,7 @@ function autoRefreshEcrFromPayroll(month, options = {}) {
       existing.code = freshRow.code || existing.code;
       existing.uan = keepUan;
       existing.dept = freshRow.dept;
+      existing.region = freshRow.region || DEFAULT_OPERATIONAL_REGION;
       existing.rank = freshRow.rank;
       existing.rawWorkDays = freshRow.rawWorkDays;
       existing.fullMonthlySalary = freshRow.fullMonthlySalary;
@@ -1165,10 +1222,32 @@ function renderEcrGeneratorPage() {
     if (u.length === 12) uanCounts[u] = (uanCounts[u] || 0) + 1;
   });
 
+  const getEcrRowRegion = (r) => {
+    if (r.source === 'company') return 'Head Office';
+    if (r.region) return r.region;
+    if (r.pk) {
+      const p = getPersonnelByPK(r.pk);
+      if (p?.siteId) return getSiteRegion(p.siteId);
+    }
+    return DEFAULT_OPERATIONAL_REGION;
+  };
+  const ecrRegionCounts = {};
+  allRows.forEach(r => {
+    const regStr = getEcrRowRegion(r);
+    regStr.split(' + ').forEach(rg => {
+      const k = rg.trim() || DEFAULT_OPERATIONAL_REGION;
+      ecrRegionCounts[k] = (ecrRegionCounts[k] || 0) + 1;
+    });
+  });
+
   const filteredRows = allRows.filter(r => {
     if (ecrFilterSource !== 'ALL' && r.source !== ecrFilterSource) return false;
+    if (ecrFilterRegion !== 'ALL') {
+      const rowRegs = getEcrRowRegion(r).split(' + ').map(x => x.trim());
+      if (!rowRegs.includes(ecrFilterRegion)) return false;
+    }
     if (!q) return true;
-    return `${r.name || ''} ${r.uan || ''} ${r.dept || ''} ${r.code || ''}`.toLowerCase().includes(q);
+    return `${r.name || ''} ${r.uan || ''} ${r.dept || ''} ${getEcrRowRegion(r)} ${r.code || ''}`.toLowerCase().includes(q);
   });
 
   let totGross = 0, totEpfW = 0, totEpsW = 0, totEdliW = 0, totEeEpf = 0, totErEps = 0, totErDiff = 0, totNcp = 0, totRef = 0;
@@ -1211,7 +1290,8 @@ function renderEcrGeneratorPage() {
           <input type="text" value="${escapeHtml(r.name)}" ${dis} onchange="updateEcrCell('${r.rowId}','name',this.value)" class="w-full px-2 py-1 rounded-lg bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-700 text-xs font-bold uppercase focus:border-amber-500 focus:outline-none ${disCls}" />
           <div class="flex items-center gap-1.5 mt-1 flex-wrap">
             <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold ${r.source === 'company' ? 'bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400' : (String(r.rank||'').toUpperCase()==='S/S' ? 'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300')}">${r.source === 'company' ? 'COMPANY' : escapeHtml(r.rank || 'S/G')}</span>
-            <span class="text-[10px] text-slate-500 truncate max-w-[120px]" title="${escapeHtml(r.dept || '')}">${escapeHtml(r.dept || 'Head Office')}</span>
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${getEcrRowRegion(r) === DEFAULT_OPERATIONAL_REGION ? 'bg-amber-100/80 text-amber-900 dark:bg-gold-400/15 dark:text-gold-400' : 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300'}">${escapeHtml(getEcrRowRegion(r))}</span>
+            <span class="text-[10px] text-slate-500 truncate max-w-[110px]" title="${escapeHtml(r.dept || '')}">${escapeHtml(r.dept || 'Head Office')}</span>
             <span class="text-[9px] font-mono text-indigo-600 dark:text-indigo-400 font-bold">(${effPct}%)</span>
           </div>
           ${hasErr ? `<div class="mt-1 text-[9.5px] font-bold text-crimson-600 dark:text-red-400">⚠ ${escapeHtml(issues.join(' • '))}</div>` : ''}
@@ -1386,6 +1466,10 @@ function renderEcrGeneratorPage() {
             <button type="button" onclick="ecrFilterSource='payroll'; renderMain()" class="px-2.5 py-1 rounded-lg ${ecrFilterSource === 'payroll' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-400'}">Site Staff (${siteEmpCount})</button>
             <button type="button" onclick="ecrFilterSource='company'; renderMain()" class="px-2.5 py-1 rounded-lg ${ecrFilterSource === 'company' ? 'bg-purple-600 text-white' : 'text-slate-600 dark:text-slate-400'}">Company Staff (${companyEmpCount})</button>
           </div>
+          <select onchange="ecrFilterRegion=this.value; renderMain()" title="Inspect a specific region (Download .TXT always combines ALL regions together)" class="px-2.5 py-1.5 rounded-xl bg-purple-50 dark:bg-obsidian-950 border border-purple-300 dark:border-purple-500/40 text-[11px] font-bold text-purple-900 dark:text-purple-300">
+            <option value="ALL" ${ecrFilterRegion==='ALL'?'selected':''}>All Regions Combined (${allRows.length})</option>
+            ${Object.entries(ecrRegionCounts).map(([rg, cnt]) => `<option value="${escapeHtml(rg)}" ${ecrFilterRegion===rg?'selected':''}>${escapeHtml(rg)} (${cnt})</option>`).join('')}
+          </select>
         </div>
         <div class="text-[11px] font-semibold ${issueCount > 0 ? 'text-crimson-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}">
           ${issueCount > 0
@@ -1590,6 +1674,9 @@ function validateEsicRow(row, maxDays = 31) {
 }
 
 function gatherMonthlyEsicStaffFromPayroll(month) {
+  if (typeof consolidateMultiSitePaymentSheetsForMonth === 'function') {
+    consolidateMultiSitePaymentSheetsForMonth(month, { forceSyncAttendance: false, createMissingSheets: true, saveIfChanged: false });
+  }
   const calDays = daysInMonth(month);
   const byPk = new Map();
   const disabledOnPayrollPks = new Set();
@@ -1615,30 +1702,80 @@ function gatherMonthlyEsicStaffFromPayroll(month) {
       const wd = Math.max(0, Number(pRow.workDays) || 0);
       const earnedWages = Math.max(0, Math.round(calc.earned));
 
+      const bd = (typeof getPaymentRowSiteBreakdown === 'function')
+        ? getPaymentRowSiteBreakdown(pRow, site.id, month)
+        : { breakdown: [{ siteId: site.id, siteName: site.name, days: wd }] };
+      const rowSiteNames = Array.from(new Set((bd.breakdown || []).map(b => b.siteName || site.name).filter(Boolean)));
+      const rowRegions = Array.from(new Set((bd.breakdown || []).map(b => getSiteRegion(b.siteId || site.id)).filter(Boolean)));
+      if (!rowSiteNames.length) rowSiteNames.push(site.name);
+      if (!rowRegions.length) rowRegions.push(getSiteRegion(site));
+
       if (!byPk.has(pRow.pk)) {
         byPk.set(pRow.pk, {
           pk: pRow.pk,
           code: p.code || '',
           ipNumber: sanitizeEsicIp(p.esicNo || ''),
           name: sanitizeEsicName(p.name || 'UNKNOWN STAFF'),
-          dept: site.name,
+          dept: rowSiteNames.join(' + '),
+          region: rowRegions.join(' + '),
+          regions: [...rowRegions],
           rank: p.rank || 'S/G',
           source: 'payroll',
           rawWorkDays: wd,
           earnedWages: earnedWages,
           leaveDate: p.leaveDate || '',
           status: p.status || 'Active',
-          sites: [site.name]
+          sites: [...rowSiteNames]
         });
       } else {
         const agg = byPk.get(pRow.pk);
         agg.rawWorkDays += wd;
         agg.earnedWages += earnedWages;
-        if (!agg.sites.includes(site.name)) {
-          agg.sites.push(site.name);
-          agg.dept = agg.sites.join(' + ');
-        }
+        rowSiteNames.forEach(sn => {
+          if (!agg.sites.includes(sn)) agg.sites.push(sn);
+        });
+        rowRegions.forEach(rg => {
+          if (!agg.regions.includes(rg)) agg.regions.push(rg);
+        });
+        agg.dept = agg.sites.join(' + ');
+        agg.region = agg.regions.join(' + ');
       }
+    });
+  });
+
+  // Also catch any ESIC-enabled guard freshly added to ANY branch's Attendance sheet (e.g. Patna) before Sync Attendance was clicked
+  (state.sheets || []).forEach(sh => {
+    if (sh.month !== month) return;
+    const site = (state.sites || []).find(s => s.id === sh.siteId);
+    if (!site) return;
+    const dim = Math.max(1, getSiteAttendanceSlots(site, month).totalDays || calDays);
+    (sh.guards || []).map(resolveGuard).forEach(g => {
+      if (byPk.has(g.pk) || disabledOnPayrollPks.has(g.pk)) return;
+      const p = getPersonnelByPK(g.pk);
+      if (!p || !p.esicEnabled) return;
+      const attInfo = (typeof getGuardMonthlySiteDuties === 'function')
+        ? getGuardMonthlySiteDuties(g.pk, month)
+        : { totalDuties: computeGuardRow(g).totalDuties, breakdown: [{ siteId: site.id, siteName: site.name, days: computeGuardRow(g).totalDuties }] };
+      const sal = Math.max(0, Math.round(Number(p.monthlySalary) || 0));
+      const earned = Math.round((attInfo.totalDuties / dim) * sal);
+      const sNames = Array.from(new Set(attInfo.breakdown.map(b => b.siteName || site.name)));
+      const rNames = Array.from(new Set(attInfo.breakdown.map(b => getSiteRegion(b.siteId || site.id))));
+      byPk.set(g.pk, {
+        pk: g.pk,
+        code: p.code || '',
+        ipNumber: sanitizeEsicIp(p.esicNo || ''),
+        name: sanitizeEsicName(p.name || 'UNKNOWN STAFF'),
+        dept: sNames.join(' + ') || site.name,
+        region: rNames.join(' + ') || getSiteRegion(site),
+        regions: rNames.length ? rNames : [getSiteRegion(site)],
+        rank: p.rank || 'S/G',
+        source: 'payroll',
+        rawWorkDays: attInfo.totalDuties,
+        earnedWages: earned,
+        leaveDate: p.leaveDate || '',
+        status: p.status || 'Active',
+        sites: sNames.length ? sNames : [site.name]
+      });
     });
   });
 
@@ -1664,6 +1801,7 @@ function gatherMonthlyEsicStaffFromPayroll(month) {
       ipNumber: item.ipNumber,
       name: item.name,
       dept: item.dept,
+      region: item.region || DEFAULT_OPERATIONAL_REGION,
       rank: item.rank,
       source: 'payroll',
       rawWorkDays: Math.round(item.rawWorkDays * 10) / 10,
@@ -1761,6 +1899,7 @@ function autoRefreshEsicFromPayroll(month, options = {}) {
       existing.code = freshRow.code || existing.code;
       existing.ipNumber = freshRow.ipNumber || existing.ipNumber || '';
       existing.dept = freshRow.dept;
+      existing.region = freshRow.region || DEFAULT_OPERATIONAL_REGION;
       existing.rank = freshRow.rank;
       existing.rawWorkDays = freshRow.rawWorkDays;
       existing.paidDays = freshRow.paidDays;
@@ -2468,10 +2607,32 @@ function renderEsicGeneratorPage() {
     if (ip.length === 10) ipCounts[ip] = (ipCounts[ip] || 0) + 1;
   });
 
+  const getEsicRowRegion = (r) => {
+    if (r.source === 'company') return 'Head Office';
+    if (r.region) return r.region;
+    if (r.pk) {
+      const p = getPersonnelByPK(r.pk);
+      if (p?.siteId) return getSiteRegion(p.siteId);
+    }
+    return DEFAULT_OPERATIONAL_REGION;
+  };
+  const esicRegionCounts = {};
+  allRows.forEach(r => {
+    const regStr = getEsicRowRegion(r);
+    regStr.split(' + ').forEach(rg => {
+      const k = rg.trim() || DEFAULT_OPERATIONAL_REGION;
+      esicRegionCounts[k] = (esicRegionCounts[k] || 0) + 1;
+    });
+  });
+
   const filteredRows = allRows.filter(r => {
     if (esicFilterSource !== 'ALL' && r.source !== esicFilterSource) return false;
+    if (esicFilterRegion !== 'ALL') {
+      const rowRegs = getEsicRowRegion(r).split(' + ').map(x => x.trim());
+      if (!rowRegs.includes(esicFilterRegion)) return false;
+    }
     if (!q) return true;
-    return `${r.name || ''} ${r.ipNumber || ''} ${r.dept || ''} ${r.code || ''}`.toLowerCase().includes(q);
+    return `${r.name || ''} ${r.ipNumber || ''} ${r.dept || ''} ${getEsicRowRegion(r)} ${r.code || ''}`.toLowerCase().includes(q);
   });
 
   let totDays = 0, totWages = 0, totEeEsic = 0, totErRowSum = 0;
@@ -2514,7 +2675,8 @@ function renderEsicGeneratorPage() {
           <input type="text" value="${escapeHtml(r.name)}" ${dis} onchange="updateEsicCell('${r.rowId}','name',this.value)" class="w-full px-2 py-1 rounded-lg bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-700 text-xs font-bold uppercase focus:border-purple-500 focus:outline-none ${disCls}" />
           <div class="flex items-center gap-1.5 mt-1 flex-wrap">
             <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold ${r.source === 'company' ? 'bg-amber-100 text-amber-800 dark:bg-gold-400/20 dark:text-gold-400' : (String(r.rank||'').toUpperCase()==='S/S' ? 'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300')}">${r.source === 'company' ? 'COMPANY' : escapeHtml(r.rank || 'S/G')}</span>
-            <span class="text-[10px] text-slate-500 truncate max-w-[130px]" title="${escapeHtml(r.dept || '')}">${escapeHtml(r.dept || 'Head Office')}</span>
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${getEsicRowRegion(r) === DEFAULT_OPERATIONAL_REGION ? 'bg-amber-100/80 text-amber-900 dark:bg-gold-400/15 dark:text-gold-400' : 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300'}">${escapeHtml(getEsicRowRegion(r))}</span>
+            <span class="text-[10px] text-slate-500 truncate max-w-[115px]" title="${escapeHtml(r.dept || '')}">${escapeHtml(r.dept || 'Head Office')}</span>
           </div>
           ${hasErr ? `<div class="mt-1 text-[9.5px] font-bold text-crimson-600 dark:text-red-400">⚠ ${escapeHtml(issues.join(' • '))}</div>` : ''}
           ${over21k ? `<div class="mt-0.5 text-[9.5px] font-bold text-amber-700 dark:text-gold-400">Note: Wages &gt; ₹21,000 (mid-period check)</div>` : ''}
@@ -2642,6 +2804,10 @@ function renderEsicGeneratorPage() {
             <button type="button" onclick="esicFilterSource='payroll'; renderMain()" class="px-2.5 py-1 rounded-lg ${esicFilterSource === 'payroll' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-400'}">Site Staff (${siteEmpCount})</button>
             <button type="button" onclick="esicFilterSource='company'; renderMain()" class="px-2.5 py-1 rounded-lg ${esicFilterSource === 'company' ? 'bg-amber-500 text-obsidian-950' : 'text-slate-600 dark:text-slate-400'}">Company Staff (${companyEmpCount})</button>
           </div>
+          <select onchange="esicFilterRegion=this.value; renderMain()" title="Inspect a specific region (Download ESIC .XLSX always combines ALL regions together)" class="px-2.5 py-1.5 rounded-xl bg-purple-50 dark:bg-obsidian-950 border border-purple-300 dark:border-purple-500/40 text-[11px] font-bold text-purple-900 dark:text-purple-300">
+            <option value="ALL" ${esicFilterRegion==='ALL'?'selected':''}>All Regions Combined (${allRows.length})</option>
+            ${Object.entries(esicRegionCounts).map(([rg, cnt]) => `<option value="${escapeHtml(rg)}" ${esicFilterRegion===rg?'selected':''}>${escapeHtml(rg)} (${cnt})</option>`).join('')}
+          </select>
         </div>
         <div class="text-[11px] font-semibold ${issueCount > 0 ? 'text-crimson-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}">
           ${issueCount > 0

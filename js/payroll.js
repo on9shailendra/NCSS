@@ -11,7 +11,7 @@ function renderGlobalGuardSearch(query) {
     box.innerHTML = '';
     return;
   }
-  const matches = (state.personnel || []).filter(p => {
+  const matches = getAccessiblePersonnel().filter(p => {
     const sName = state.sites.find(s => s.id === p.siteId)?.name || '';
     return `${p.name} ${p.code} ${p.rank} ${p.phone || ''} ${sName}`.toLowerCase().includes(q);
   }).slice(0, 8);
@@ -110,7 +110,7 @@ function getOrCreatePaymentSheet(siteId, month, createIfMissing = true) {
 function syncPaymentSheetFromAttendanceAndAdvances(siteId, month, silent = false) {
   if (siteId === 'ALL') {
     let skippedLocked = 0;
-    state.sites.forEach(s => {
+    getAccessibleSites().forEach(s => {
       const existingPs = state.paymentSheets.find(x => x.siteId === s.id && x.month === month);
       if (existingPs && existingPs.adminApproved) {
         skippedLocked++;
@@ -366,13 +366,21 @@ document.addEventListener('click', () => {
 // DEDICATED PAGE A: PAYMENT SHEET (SALARY, OPTIONAL EPF/ESIC, ADV BALANCE & DUES)
 // -------------------------------------------------------------------------
 function renderPaymentSheetPage() {
-  setHeader('Payment Sheet (Monthly Payroll)', 'Manage guard salaries, optional per-person EPF & ESIC, Advance Balance, Pending Dues & net payout');
+  const accSites = getAccessibleSites();
+  const accSiteIds = new Set(accSites.map(s => s.id));
+  if (paySelectedSite !== 'ALL' && !accSiteIds.has(paySelectedSite)) {
+    paySelectedSite = 'ALL';
+  }
+  setHeader(
+    isBranchIncharge() ? `Branch Payment Sheet (${getUserRegionSummary()})` : 'Payment Sheet (Monthly Payroll)',
+    'Manage guard salaries, optional per-person EPF & ESIC, Advance Balance, Pending Dues & net payout'
+  );
   const container = document.getElementById('main-content');
   const isAdmin = currentUser.role === 'admin';
   const rates = getPayrollRates();
 
-  const siteOptions = `<option value="ALL" ${paySelectedSite==='ALL'?'selected':''}>All Sites (Consolidated)</option>` +
-    state.sites.map(s => `<option value="${s.id}" ${paySelectedSite===s.id?'selected':''}>${s.name} (${s.city})</option>`).join('');
+  const siteOptions = `<option value="ALL" ${paySelectedSite==='ALL'?'selected':''}>${isBranchIncharge() ? 'All My Branch Sites (' + accSites.length + ')' : 'All Sites (Consolidated)'}</option>` +
+    accSites.map(s => `<option value="${s.id}" ${paySelectedSite===s.id?'selected':''}>${s.name} (${s.city})</option>`).join('');
 
   let entries = [];
   let activeSheetObj = null;
@@ -386,7 +394,7 @@ function renderPaymentSheetPage() {
 
   if (paySelectedSite === 'ALL') {
     const seenPks = new Set();
-    state.sites.forEach(s => {
+    accSites.forEach(s => {
       const ps = state.paymentSheets.find(x => x.siteId === s.id && x.month === paySelectedMonth);
       if (ps) {
         ps.rows.forEach(row => {
@@ -970,7 +978,8 @@ function loadPaymentSiteAndShowSummary() {
   if (selSite) paySelectedSite = selSite.value;
   if (selMonth) paySelectedMonth = selMonth.value;
   payShowSiteSummary = true;
-  const targetSites = paySelectedSite === 'ALL' ? state.sites : state.sites.filter(s => s.id === paySelectedSite);
+  const accSites = getAccessibleSites();
+  const targetSites = paySelectedSite === 'ALL' ? accSites : accSites.filter(s => s.id === paySelectedSite);
   let newlyHydrated = 0;
   targetSites.forEach(s => {
     const exists = state.paymentSheets.find(x => x.siteId === s.id && x.month === paySelectedMonth);
@@ -1559,8 +1568,9 @@ function exportSbiBulkPayoutCSV(siteId, month) {
     createMissingSheets: (siteId === 'ALL'),
     saveIfChanged: false
   });
+  const allowedIds = getUserAllowedSiteIds();
   const sheetsToRead = siteId === 'ALL'
-    ? state.paymentSheets.filter(ps => ps.month === month)
+    ? state.paymentSheets.filter(ps => ps.month === month && allowedIds.has(ps.siteId))
     : [getOrCreatePaymentSheet(siteId, month, true)].filter(Boolean);
 
   const bankRows = [];
@@ -1644,7 +1654,16 @@ function removePaymentSheetRow(psId, pk) {
 // DEDICATED PAGE B: ADVANCE PAYMENT (MONTHLY-WISE PER-PERSON SYSTEM)
 // -------------------------------------------------------------------------
 function renderAdvancePaymentPage() {
-  setHeader('Advance Payment (Monthly Per-Person)', 'Track monthly advances per guard — automatically carried forward for deduction in upcoming month salary');
+  const accSites = getAccessibleSites();
+  const accSiteIds = new Set(accSites.map(s => s.id));
+  const accPeople = getAccessiblePersonnel();
+  const accPkSet = new Set(accPeople.map(p => p.pk));
+  if (advFilterSite !== 'ALL' && !accSiteIds.has(advFilterSite)) advFilterSite = 'ALL';
+
+  setHeader(
+    isBranchIncharge() ? `Branch Advance Payment (${getUserRegionSummary()})` : 'Advance Payment (Monthly Per-Person)',
+    'Track monthly advances per guard — automatically carried forward for deduction in upcoming month salary'
+  );
   const container = document.getElementById('main-content');
   const isAdmin = currentUser.role === 'admin';
   const q = (advSearchQuery || '').trim().toLowerCase();
@@ -1652,11 +1671,12 @@ function renderAdvancePaymentPage() {
   // Compute overall KPIs
   let monthGivenTotal = 0, globalPendingDues = 0, guardsWithAdvanceThisMonth = 0, totalRecovered = 0;
   (state.advances || []).forEach(a => {
+    if (!accPkSet.has(a.pk) && !accSiteIds.has(a.siteId)) return;
     if (advSelectedMonth === 'ALL' || a.takenMonth === advSelectedMonth) {
       if (advFilterSite === 'ALL' || a.siteId === advFilterSite) monthGivenTotal += (Number(a.amount) || 0);
     }
   });
-  (state.personnel || []).forEach(p => {
+  accPeople.forEach(p => {
     if (advFilterSite !== 'ALL' && p.siteId !== advFilterSite) return;
     const bal = getGuardLedgerBalance(p.pk);
     globalPendingDues += Math.max(0, bal.pendingAdvanceBalance);
@@ -1667,7 +1687,7 @@ function renderAdvancePaymentPage() {
   let tableContentHtml = '';
 
   if (advViewMode === 'person') {
-    const people = (state.personnel || []).filter(p => {
+    const people = accPeople.filter(p => {
       if (advFilterSite !== 'ALL' && p.siteId !== advFilterSite) return false;
       if (q) {
         const sName = state.sites.find(s => s.id === p.siteId)?.name || '';
@@ -1770,6 +1790,7 @@ function renderAdvancePaymentPage() {
     guardsWithAdvanceThisMonth = uniqTakenPks.size;
     // Itemized All Transactions Log
     const filtered = (state.advances || []).filter(a => {
+      if (!accPkSet.has(a.pk) && !accSiteIds.has(a.siteId)) return false;
       if (advSelectedMonth !== 'ALL' && a.takenMonth !== advSelectedMonth && a.deductMonth !== advSelectedMonth) return false;
       if (advFilterSite !== 'ALL' && a.siteId !== advFilterSite) return false;
       if (q) {
@@ -1878,8 +1899,8 @@ function renderAdvancePaymentPage() {
             ${advSelectedMonth==='ALL' ? 'Showing All Months' : 'All Months'}
           </button>
           <select onchange="advFilterSite=this.value; renderMain();" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs font-bold">
-            <option value="ALL" ${advFilterSite==='ALL'?'selected':''}>All Sites</option>
-            ${state.sites.map(s => `<option value="${s.id}" ${advFilterSite===s.id?'selected':''}>${s.name}</option>`).join('')}
+            <option value="ALL" ${advFilterSite==='ALL'?'selected':''}>${isBranchIncharge() ? 'All My Branch Sites' : 'All Sites'}</option>
+            ${accSites.map(s => `<option value="${s.id}" ${advFilterSite===s.id?'selected':''}>${s.name}</option>`).join('')}
           </select>
           <button type="button" onclick="advOnlyTaken=!advOnlyTaken; advViewMode='person'; renderMain();" class="px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition ${advOnlyTaken ? 'bg-crimson-600 text-white border-crimson-600 shadow' : 'bg-slate-50 dark:bg-obsidian-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-amber-400'}">
             <i data-lucide="filter" class="w-3.5 h-3.5"></i>
@@ -1964,7 +1985,7 @@ function filterAdvanceGuardDropdown(query = '') {
   const sel = document.getElementById('adv-pk');
   if (!sel) return;
   const curVal = sel.value;
-  const list = (state.personnel || []).filter(p => {
+  const list = getAccessiblePersonnel().filter(p => {
     if (!q) return true;
     const sName = state.sites.find(s => s.id === p.siteId)?.name || '';
     return `${p.name} ${p.code} ${p.rank} ${sName}`.toLowerCase().includes(q);
@@ -2182,7 +2203,7 @@ function getAdvanceDownloadDataset() {
   const periodLabel = ym === 'ALL' ? 'All Months Combined' : formatMonthLabel(ym);
 
   const rows = [];
-  (state.personnel || []).forEach(p => {
+  getAccessiblePersonnel().forEach(p => {
     if (siteId !== 'ALL' && p.siteId !== siteId) return;
     const mAdvs = (state.advances || []).filter(a => a.pk === p.pk && (ym === 'ALL' || a.takenMonth === ym));
     const monthAmt = mAdvs.reduce((s, a) => s + (Number(a.amount) || 0), 0);
@@ -2406,8 +2427,9 @@ function renderGuardDirectoryPage() {
   setHeader('Guard & Supervisor Directory', 'Search any guard directly by name • Click any name to view complete details, advances & salary history');
   const container = document.getElementById('main-content');
 
+  const accPeople = getAccessiblePersonnel();
   const q = (masterSearchQuery || '').trim().toLowerCase();
-  const list = (state.personnel || []).filter(p => {
+  const list = accPeople.filter(p => {
     if (!q) return true;
     const sName = state.sites.find(s => s.id === p.siteId)?.name || '';
     return `${p.name} ${p.code} ${p.rank} ${p.phone || ''} ${p.pan || ''} ${p.aadhaar || ''} ${p.bankName || ''} ${p.bankAc || ''} ${p.education || ''} ${sName}`.toLowerCase().includes(q);
@@ -2456,8 +2478,8 @@ function renderGuardDirectoryPage() {
         <input id="master-search-input" type="text" value="${masterSearchQuery}" oninput="handleSearchInput('master', this)" placeholder="Search guard directly by name, staff ID, phone, or site..." class="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:border-amber-500 focus:outline-none" />
       </div>
       <div class="flex items-center gap-3">
-        <span class="text-xs text-slate-500 font-semibold">${list.length} / ${(state.personnel || []).length} Staff</span>
-        <button onclick="openGuardModal(state.sites[0]?.id, paySelectedMonth, null, 'S/G', 'master')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 text-obsidian-950 text-xs font-bold shadow inline-flex items-center gap-1.5">
+        <span class="text-xs text-slate-500 font-semibold">${list.length} / ${accPeople.length} Staff</span>
+        <button onclick="openGuardModal(getAccessibleSites()[0]?.id, paySelectedMonth, null, 'S/G', 'master')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 text-obsidian-950 text-xs font-bold shadow inline-flex items-center gap-1.5">
           <i data-lucide="user-plus" class="w-4 h-4"></i> + Add Guard / Supervisor
         </button>
       </div>
@@ -3357,8 +3379,9 @@ function gatherPaymentExportRows(siteId, month) {
   });
   const list = [];
   const seenPks = new Set();
+  const allowedIds = getUserAllowedSiteIds();
   const sheetsToRead = siteId === 'ALL'
-    ? state.paymentSheets.filter(ps => ps.month === month)
+    ? state.paymentSheets.filter(ps => ps.month === month && allowedIds.has(ps.siteId))
     : [getOrCreatePaymentSheet(siteId, month, true)].filter(Boolean);
 
   sheetsToRead.forEach(ps => {
