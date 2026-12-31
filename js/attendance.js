@@ -859,18 +859,25 @@ function saveAttendanceChanges(sheetId, silent = false) {
   const siteN = state.sites.find(s => s.id === sheet.siteId)?.name || 'Site';
   recordPortalChange('Attendance', `Saved ${formatMonthLabel(sheet.month)} attendance (${siteN})`);
 
-  // Reflect updated attendance duties directly onto matching Payment Sheet (if created for this site+month)
-  const ps = state.paymentSheets.find(x => x.siteId === sheet.siteId && x.month === sheet.month);
+  // Reflect updated attendance duties (COMBINED across all sites in this month!) onto Payment Sheets
   let syncedRows = 0;
-  if (ps) {
-    sheet.guards.map(resolveGuard).forEach(g => {
-      const duties = computeGuardRow(g).totalDuties;
-      const row = ps.rows.find(r => r.pk === g.pk);
-      if (row) {
-        row.workDays = duties;
+  sheet.guards.map(resolveGuard).forEach(g => {
+    const attInfo = getGuardMonthlySiteDuties(g.pk, sheet.month);
+    const matchingPs = (state.paymentSheets || []).find(x => x.month === sheet.month && (x.rows || []).some(r => r.pk === g.pk));
+    if (matchingPs && !matchingPs.adminApproved) {
+      const row = matchingPs.rows.find(r => r.pk === g.pk);
+      if (row && row.paidStatus !== 'Paid') {
+        row.siteBreakdown = attInfo.breakdown;
+        if (!row.workDaysManualOverride) {
+          row.workDays = attInfo.totalDuties;
+          row.esicOverride = null;
+        }
         syncedRows++;
       }
-    });
+    }
+  });
+  if (typeof consolidateMultiSitePaymentSheetsForMonth === 'function') {
+    consolidateMultiSitePaymentSheetsForMonth(sheet.month, { forceSyncAttendance: false, createMissingSheets: false, saveIfChanged: false });
   }
 
   // Also reflect updated attendance/earned duties directly into unlocked EPF ECR & ESIC sheets for this month
@@ -1059,16 +1066,20 @@ function attachExistingPersonnelToContext() {
     renderMain();
     showToast(`${master.name} added to ${formatMonthLabel(month)} attendance!`, 'success');
   } else if (mode === 'payment') {
-    const ps = getOrCreatePaymentSheet(siteId, month, true);
-    if (ps.rows.some(r => r.pk === pk)) {
-      showToast(`${master.name} is already in this payment sheet.`, 'info');
+    const existingOtherPs = (state.paymentSheets || []).find(x => x.month === month && (x.rows || []).some(r => r.pk === pk));
+    if (existingOtherPs) {
+      const exSiteName = state.sites.find(s => s.id === existingOtherPs.siteId)?.name || 'another site';
+      showToast(`${master.name} already has a combined ${formatMonthLabel(month)} payment ledger under ${exSiteName} (multi-site duties are combined into one row).`, 'info');
       return;
     }
-    const attDays = getAttendanceDutiesForPK(siteId, month, pk);
+    const ps = getOrCreatePaymentSheet(siteId, month, true);
+    const attInfo = getGuardMonthlySiteDuties(pk, month);
     const advInfo = getScheduledAdvanceForMonth(pk, month);
     ps.rows.push({
       pk,
-      workDays: attDays,
+      workDays: attInfo.totalDuties,
+      siteBreakdown: attInfo.breakdown.length ? attInfo.breakdown : [{ siteId, siteName: state.sites.find(s => s.id === siteId)?.name || 'Site', days: attInfo.totalDuties }],
+      workDaysManualOverride: false,
       minWages: master.minWages || 0,
       monthlySalary: master.monthlySalary || 0,
       basicPay: (master.basicPay !== undefined && master.basicPay !== null && master.basicPay !== '') ? Number(master.basicPay) : (master.minWages || master.monthlySalary || 0),

@@ -1674,23 +1674,38 @@ function computeIndividualSitePnl(siteId, periodKey) {
     pendingFromClient += st.balance;
   });
 
-  // 2. Payment Sheets (Guard Salaries, EPF EE+ER, ESIC EE+ER)
-  const pSheets = (state.paymentSheets || []).filter(ps => matchSite(ps.siteId) && matchMonth(ps.month));
+  // 2. Payment Sheets (Guard Salaries, EPF EE+ER, ESIC EE+ER — prorates multi-site combined rows fairly per site!)
+  const pSheets = (state.paymentSheets || []).filter(ps => matchMonth(ps.month));
   let guardEarned = 0, guardNetPayable = 0, guardNetPaid = 0, guardNetPending = 0;
   let epfEmp = 0, epfEmployer = 0, esicEmp = 0, esicEmployer = 0, guardCount = 0;
   pSheets.forEach(ps => {
     const dim = Math.max(1, Number(ps.monthDays) || daysInMonth(ps.month));
     (ps.rows || []).forEach(row => {
+      let share = 0;
+      if (siteId === 'ALL') {
+        share = 1;
+      } else {
+        const bd = getPaymentRowSiteBreakdown(row, ps.siteId, ps.month);
+        if (bd.isMultiSite && bd.totalDuties > 0) {
+          const sitePart = bd.breakdown.find(b => b.siteId === siteId);
+          share = sitePart ? (Number(sitePart.days) || 0) / bd.totalDuties : 0;
+        } else {
+          share = (ps.siteId === siteId) ? 1 : 0;
+        }
+      }
+      if (share <= 0) return;
       const c = computePaymentRowAmounts(row, dim);
       guardCount++;
-      guardEarned += c.earned;
-      guardNetPayable += c.netPayable;
-      if (row.paidStatus === 'Paid') guardNetPaid += c.netPayable;
-      else guardNetPending += c.netPayable;
-      epfEmp += c.epfAmt;
-      epfEmployer += c.employerEpfAmt;
-      esicEmp += c.esicAmt;
-      esicEmployer += c.employerEsicAmt;
+      const sEarned = share === 1 ? c.earned : Math.round(c.earned * share);
+      const sNet = share === 1 ? c.netPayable : Math.round(c.netPayable * share);
+      guardEarned += sEarned;
+      guardNetPayable += sNet;
+      if (row.paidStatus === 'Paid') guardNetPaid += sNet;
+      else guardNetPending += sNet;
+      epfEmp += share === 1 ? c.epfAmt : Math.round(c.epfAmt * share);
+      epfEmployer += share === 1 ? c.employerEpfAmt : Math.round(c.employerEpfAmt * share);
+      esicEmp += share === 1 ? c.esicAmt : Math.round(c.esicAmt * share);
+      esicEmployer += share === 1 ? c.employerEsicAmt : Math.round(c.employerEsicAmt * share);
     });
   });
 

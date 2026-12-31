@@ -64,11 +64,17 @@ function getOrCreatePaymentSheet(siteId, month, createIfMissing = true) {
     if (attSheet) {
       attSheet.guards.map(resolveGuard).forEach(g => {
         const p = getPersonnelByPK(g.pk) || g;
-        const r = computeGuardRow(g);
+        const attInfo = getGuardMonthlySiteDuties(g.pk, month);
+        const existingOther = (state.paymentSheets || []).find(x => x.month === month && (x.rows || []).some(r => r.pk === g.pk));
+        if (existingOther) return; // Already combined into another site's payment sheet for this month
+        const canonicalSite = resolveCanonicalPaySiteForGuard(g.pk, month, attInfo.breakdown, []);
+        if (attInfo.isMultiSite && canonicalSite && canonicalSite !== siteId) return; // Belongs to canonical site's combined row
         const advInfo = getScheduledAdvanceForMonth(g.pk, month);
         rows.push({
           pk: g.pk,
-          workDays: r.totalDuties,
+          workDays: attInfo.totalDuties,
+          siteBreakdown: attInfo.breakdown,
+          workDaysManualOverride: false,
           minWages: p.minWages || 0,
           monthlySalary: p.monthlySalary || 0,
           basicPay: (p.basicPay !== undefined && p.basicPay !== null && p.basicPay !== '') ? Number(p.basicPay) : (p.minWages || p.monthlySalary || 0),
@@ -112,11 +118,13 @@ function syncPaymentSheetFromAttendanceAndAdvances(siteId, month, silent = false
       }
       syncPaymentSheetFromAttendanceAndAdvances(s.id, month, true);
     });
+    consolidateMultiSitePaymentSheetsForMonth(month, { forceSyncAttendance: true, createMissingSheets: true, saveIfChanged: false });
+    saveState();
     renderMain();
     showToast(
       skippedLocked > 0
-        ? `Synced unlocked sites (${formatMonthLabel(month)}). Skipped ${skippedLocked} locked site(s).`
-        : `Synced Attendance & Advances for ALL sites (${formatMonthLabel(month)})!`,
+        ? `Synced & combined multi-site duties (${formatMonthLabel(month)}). Skipped ${skippedLocked} locked site(s).`
+        : `Synced Attendance, Multi-Site Duties & Advances for ALL sites (${formatMonthLabel(month)})!`,
       'success'
     );
     return;
@@ -132,13 +140,70 @@ function syncPaymentSheetFromAttendanceAndAdvances(siteId, month, silent = false
   if (attSheet) {
     attSheet.guards.map(resolveGuard).forEach(g => {
       const p = getPersonnelByPK(g.pk) || g;
-      const duties = computeGuardRow(g).totalDuties;
+      const attInfo = getGuardMonthlySiteDuties(g.pk, month);
       const advInfo = getScheduledAdvanceForMonth(g.pk, month);
+
+      // Check if guard already has a combined ledger row on another site for this month
+      const otherPs = (state.paymentSheets || []).find(x => x.month === month && x.id !== ps.id && (x.rows || []).some(r => r.pk === g.pk));
+      if (otherPs) {
+        if (!otherPs.adminApproved) {
+          const otherRow = otherPs.rows.find(r => r.pk === g.pk);
+          if (otherRow && otherRow.paidStatus !== 'Paid') {
+            otherRow.workDays = attInfo.totalDuties;
+            otherRow.siteBreakdown = attInfo.breakdown;
+            otherRow.workDaysManualOverride = false;
+            otherRow.esicOverride = null;
+          }
+        }
+        return;
+      }
+
+      const canonicalSite = resolveCanonicalPaySiteForGuard(g.pk, month, attInfo.breakdown, []);
+      if (attInfo.isMultiSite && canonicalSite && canonicalSite !== siteId) {
+        // Ensure canonical site owns the combined ledger row
+        const canPs = getOrCreatePaymentSheet(canonicalSite, month, true);
+        if (canPs && !canPs.adminApproved) {
+          let canRow = canPs.rows.find(r => r.pk === g.pk);
+          if (!canRow) {
+            canPs.rows.push({
+              pk: g.pk,
+              workDays: attInfo.totalDuties,
+              siteBreakdown: attInfo.breakdown,
+              workDaysManualOverride: false,
+              minWages: p.minWages || 0,
+              monthlySalary: p.monthlySalary || 0,
+              basicPay: (p.basicPay !== undefined && p.basicPay !== null && p.basicPay !== '') ? Number(p.basicPay) : (p.minWages || p.monthlySalary || 0),
+              epfEnabled: Boolean(p.epfEnabled),
+              esicEnabled: Boolean(p.esicEnabled),
+              epfOverride: null,
+              esicOverride: null,
+              advanceCut: advInfo.totalDue,
+              advanceManualOverride: false,
+              dressDed: 0,
+              insuranceDed: 100,
+              regDed: 0,
+              otherDed: 0,
+              paidStatus: 'Pending',
+              paidDate: '',
+              paidMode: 'Bank Transfer'
+            });
+          } else if (canRow.paidStatus !== 'Paid') {
+            canRow.workDays = attInfo.totalDuties;
+            canRow.siteBreakdown = attInfo.breakdown;
+            canRow.workDaysManualOverride = false;
+            canRow.esicOverride = null;
+          }
+        }
+        return;
+      }
+
       let row = ps.rows.find(r => r.pk === g.pk);
       if (!row) {
         ps.rows.push({
           pk: g.pk,
-          workDays: duties,
+          workDays: attInfo.totalDuties,
+          siteBreakdown: attInfo.breakdown,
+          workDaysManualOverride: false,
           minWages: p.minWages || 0,
           monthlySalary: p.monthlySalary || 0,
           basicPay: (p.basicPay !== undefined && p.basicPay !== null && p.basicPay !== '') ? Number(p.basicPay) : (p.minWages || p.monthlySalary || 0),
@@ -159,12 +224,17 @@ function syncPaymentSheetFromAttendanceAndAdvances(siteId, month, silent = false
         addedCount++;
       } else {
         if (row.paidStatus !== 'Paid') {
-          row.workDays = duties;
+          row.workDays = attInfo.totalDuties;
+          row.siteBreakdown = attInfo.breakdown;
+          row.workDaysManualOverride = false;
+          row.esicOverride = null;
           if (!row.advanceManualOverride) row.advanceCut = advInfo.totalDue;
         }
       }
     });
   }
+
+  consolidateMultiSitePaymentSheetsForMonth(month, { forceSyncAttendance: true, createMissingSheets: false, saveIfChanged: false });
 
   ps.rows.forEach(row => {
     if (row.paidStatus === 'Paid') return;
@@ -182,9 +252,59 @@ function syncPaymentSheetFromAttendanceAndAdvances(siteId, month, silent = false
   saveState();
   if (!silent) {
     renderMain();
-    showToast(`Synced Attendance & Advances for ${formatMonthLabel(month)} (${addedCount} new staff added) & refreshed EPF ECR.`, 'success');
+    showToast(`Synced Attendance & Combined Multi-Site Duties for ${formatMonthLabel(month)} (${addedCount} new staff added) & refreshed EPF ECR.`, 'success');
   }
 }
+
+// Instant Hover / Tap Tooltip for Multi-Site Duty Breakdown (e.g., Site 1 = 5, Site 2 = 5, Site 3 = 5)
+let __ncssPinnedDutyTip = false;
+function showMultiSiteDutyTip(ev, psId, pk, isClick = false) {
+  if (ev && isClick) ev.stopPropagation();
+  const ps = (state.paymentSheets || []).find(x => x.id === psId);
+  const row = ps?.rows.find(r => r.pk === pk);
+  if (!ps || !row) return;
+  const p = getPersonnelByPK(pk) || { name: 'Guard' };
+  const info = getPaymentRowSiteBreakdown(row, ps.siteId, ps.month);
+  if (!info.breakdown.length) return;
+
+  const linesHtml = info.breakdown.map(b => `
+    <div class="flex items-center justify-between gap-4 py-0.5 border-b border-slate-700/60 last:border-0">
+      <span class="text-slate-200 font-medium">${escapeHtml(b.siteName)}</span>
+      <span class="font-mono font-extrabold text-gold-400 whitespace-nowrap">= ${b.days}</span>
+    </div>`).join('');
+
+  const manualNote = (Number(row.workDays) !== info.totalDuties)
+    ? `<div class="text-[9.5px] text-amber-300 mt-1">Sheet Days: ${row.workDays} (manually edited)</div>`
+    : '';
+
+  const html = `
+    <div class="space-y-1 min-w-[200px]">
+      <div class="text-[10px] font-extrabold uppercase tracking-wider text-gold-400 border-b border-gold-400/30 pb-1">
+        ${escapeHtml(p.name)} &bull; ${formatMonthLabel(ps.month)}
+      </div>
+      <div class="text-[11px]">${linesHtml}</div>
+      <div class="flex items-center justify-between gap-3 pt-1 border-t border-gold-400/40 text-[11px] font-extrabold text-emerald-300">
+        <span>Total Combined Days</span>
+        <span class="font-mono">= ${info.totalDuties}</span>
+      </div>
+      ${manualNote}
+    </div>`;
+
+  if (isClick) __ncssPinnedDutyTip = true;
+  showHoverTip(ev, html);
+}
+
+function hideMultiSiteDutyTip() {
+  if (__ncssPinnedDutyTip) return;
+  hideHoverTip();
+}
+
+document.addEventListener('click', () => {
+  if (__ncssPinnedDutyTip) {
+    __ncssPinnedDutyTip = false;
+    hideHoverTip();
+  }
+});
 
 // -------------------------------------------------------------------------
 // DEDICATED PAGE A: PAYMENT SHEET (SALARY, OPTIONAL EPF/ESIC, ADV BALANCE & DUES)
@@ -201,20 +321,25 @@ function renderPaymentSheetPage() {
   let entries = [];
   let activeSheetObj = null;
 
+  // Automatically combine multi-site duties into ONE monthly ledger row per guard (e.g. Site1=5 + Site2=5 + Site3=5 => 15 days)
+  consolidateMultiSitePaymentSheetsForMonth(paySelectedMonth, {
+    forceSyncAttendance: false,
+    createMissingSheets: (paySelectedSite === 'ALL'),
+    saveIfChanged: (paymentDirtyCount === 0)
+  });
+
   if (paySelectedSite === 'ALL') {
-    let hydratedAny = false;
+    const seenPks = new Set();
     state.sites.forEach(s => {
-      let ps = state.paymentSheets.find(x => x.siteId === s.id && x.month === paySelectedMonth);
-      if (!ps) {
-        const hasAtt = (state.sheets || []).some(sh => sh.siteId === s.id && sh.month === paySelectedMonth && (sh.guards || []).length > 0);
-        if (hasAtt) {
-          ps = getOrCreatePaymentSheet(s.id, paySelectedMonth, true);
-          hydratedAny = true;
-        }
+      const ps = state.paymentSheets.find(x => x.siteId === s.id && x.month === paySelectedMonth);
+      if (ps) {
+        ps.rows.forEach(row => {
+          if (seenPks.has(row.pk)) return;
+          seenPks.add(row.pk);
+          entries.push({ psId: ps.id, siteId: s.id, monthDays: ps.monthDays, row });
+        });
       }
-      if (ps) ps.rows.forEach(row => entries.push({ psId: ps.id, siteId: s.id, monthDays: ps.monthDays, row }));
     });
-    if (hydratedAny) saveState();
   } else {
     activeSheetObj = getOrCreatePaymentSheet(paySelectedSite, paySelectedMonth, true);
     activeSheetObj.rows.forEach(row => entries.push({ psId: activeSheetObj.id, siteId: paySelectedSite, monthDays: activeSheetObj.monthDays, row }));
@@ -262,12 +387,27 @@ function renderPaymentSheetPage() {
 
     return `
       <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-obsidian-800/40 text-xs">
-        <td class="px-3.5 py-2.5 min-w-[185px]">
+        <td class="px-3.5 py-2.5 min-w-[195px]">
           <button type="button" onclick="openGuardLedgerModal('${p.pk}')" title="Click for full Guard Details, Attendance & Balance Ledger" class="font-bold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-gold-400 hover:underline text-left block transition">${p.name}</button>
           <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
             <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold ${p.rank==='S/S' ? 'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'}">${p.rank}</span>
             <span class="font-mono text-[10px] text-slate-500">${p.code}</span>
-            ${paySelectedSite === 'ALL' ? `<span class="text-[10px] text-slate-400">&bull; ${sName}</span>` : ''}
+            ${(() => {
+              const bd = getPaymentRowSiteBreakdown(row, siteId, paySelectedMonth);
+              if (bd.isMultiSite) {
+                return `<button type="button"
+                    onmouseenter="showMultiSiteDutyTip(event,'${psId}','${row.pk}')"
+                    onmousemove="positionHoverTip(event)"
+                    onmouseleave="hideMultiSiteDutyTip()"
+                    onclick="showMultiSiteDutyTip(event,'${psId}','${row.pk}',true)"
+                    class="no-print inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 hover:bg-amber-500 text-amber-900 hover:text-obsidian-950 dark:bg-gold-400/20 dark:hover:bg-gold-400 dark:text-gold-400 dark:hover:text-obsidian-950 border border-amber-300 dark:border-gold-400/45 text-[9.5px] font-extrabold transition cursor-help"
+                    aria-label="Multi-site duty breakdown">
+                    <span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-500 dark:bg-gold-400 text-obsidian-950 text-[9px] font-black leading-none">i</span>
+                    <span>${bd.siteCount} Sites</span>
+                  </button>`;
+              }
+              return paySelectedSite === 'ALL' ? `<span class="text-[10px] text-slate-400">&bull; ${escapeHtml(sName)}</span>` : '';
+            })()}
           </div>
         </td>
         <td class="px-2 py-2 text-center">
@@ -658,6 +798,36 @@ function renderPaymentSheetPage() {
         </table>
       </div>
     </div>
+    ${(() => {
+      if (paySelectedSite === 'ALL') return '';
+      const combinedElsewhere = [];
+      (state.paymentSheets || []).forEach(ps => {
+        if (ps.month !== paySelectedMonth || ps.siteId === paySelectedSite) return;
+        (ps.rows || []).forEach(r => {
+          const bd = getPaymentRowSiteBreakdown(r, ps.siteId, paySelectedMonth);
+          const here = bd.breakdown.find(b => b.siteId === paySelectedSite && b.days > 0);
+          if (here) {
+            const gObj = getPersonnelByPK(r.pk) || { name: 'Guard', code: '' };
+            const hostSite = state.sites.find(s => s.id === ps.siteId)?.name || 'Other Site';
+            combinedElsewhere.push({ pk: r.pk, name: gObj.name, hereDays: here.days, totalDays: r.workDays, hostSiteId: ps.siteId, hostSite, breakdown: bd.breakdown });
+          }
+        });
+      });
+      if (!combinedElsewhere.length) return '';
+      return `
+        <div class="no-print mt-4 p-3.5 rounded-2xl bg-amber-50/80 dark:bg-gold-400/10 border border-amber-300 dark:border-gold-400/35 text-xs space-y-1.5">
+          <div class="font-extrabold text-amber-900 dark:text-gold-400 flex items-center justify-between gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1.5"><span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-obsidian-950 text-[10px] font-black">i</span> Multi-Site Guards Combined Into One Monthly Ledger (${combinedElsewhere.length})</span>
+            <button type="button" onclick="paySelectedSite='ALL'; renderMain();" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-gold-400 text-obsidian-950 text-[10.5px] font-extrabold transition">View All Sites Combined →</button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${combinedElsewhere.map(x => `
+              <button type="button" onclick="paySelectedSite='${x.hostSiteId}'; renderMain();" class="px-2.5 py-1 rounded-lg bg-white dark:bg-obsidian-950 border border-amber-200 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-200 hover:border-amber-500 transition text-left">
+                <strong>${escapeHtml(x.name)}</strong>: ${x.hereDays}d here &rarr; Combined <strong>${x.totalDays}d</strong> in <span class="text-amber-700 dark:text-gold-400 font-bold">${escapeHtml(x.hostSite)}</span>
+              </button>`).join('')}
+          </div>
+        </div>`;
+    })()}
   `;
 }
 
@@ -865,6 +1035,9 @@ function updatePaymentRowField(psId, pk, field, val) {
   if (field === 'advanceCut') row.advanceManualOverride = true;
   if (field === 'basicPay') {
     row.epfOverride = null;
+  }
+  if (field === 'workDays') {
+    row.workDaysManualOverride = true;
   }
   if (field === 'workDays' || field === 'monthlySalary') {
     row.esicOverride = null;
@@ -1267,16 +1440,24 @@ async function downloadGuardPayslipJPG() {
 
 // SBI CORPORATE / YONO BUSINESS SARAL BULK PAYOUT CSV EXPORT
 function exportSbiBulkPayoutCSV(siteId, month) {
+  consolidateMultiSitePaymentSheetsForMonth(month, {
+    forceSyncAttendance: false,
+    createMissingSheets: (siteId === 'ALL'),
+    saveIfChanged: false
+  });
   const sheetsToRead = siteId === 'ALL'
     ? state.paymentSheets.filter(ps => ps.month === month)
     : [getOrCreatePaymentSheet(siteId, month, true)].filter(Boolean);
 
   const bankRows = [];
+  const seenPks = new Set();
   let skippedNoBank = 0;
   sheetsToRead.forEach(ps => {
     const site = state.sites.find(s => s.id === ps.siteId);
     const dim = Math.max(1, Number(ps.monthDays) || daysInMonth(month));
     (ps.rows || []).forEach(row => {
+      if (seenPks.has(row.pk)) return;
+      seenPks.add(row.pk);
       const p = getPersonnelByPK(row.pk);
       if (!p) return;
       const c = computePaymentRowAmounts(row, dim);
@@ -3055,7 +3236,13 @@ function requestPaymentDownload(siteId, month, format) {
 }
 
 function gatherPaymentExportRows(siteId, month) {
+  consolidateMultiSitePaymentSheetsForMonth(month, {
+    forceSyncAttendance: false,
+    createMissingSheets: (siteId === 'ALL'),
+    saveIfChanged: false
+  });
   const list = [];
+  const seenPks = new Set();
   const sheetsToRead = siteId === 'ALL'
     ? state.paymentSheets.filter(ps => ps.month === month)
     : [getOrCreatePaymentSheet(siteId, month, true)].filter(Boolean);
@@ -3064,6 +3251,8 @@ function gatherPaymentExportRows(siteId, month) {
     const site = state.sites.find(s => s.id === ps.siteId);
     const dim = Math.max(1, Number(ps.monthDays) || daysInMonth(month));
     ps.rows.forEach(row => {
+      if (seenPks.has(row.pk)) return;
+      seenPks.add(row.pk);
       const p = getPersonnelByPK(row.pk) || { pk: row.pk, name: 'Unknown', code: '—', rank: 'S/G' };
       const c = computePaymentRowAmounts(row, dim);
       const advInfo = getScheduledAdvanceForMonth(row.pk, month);

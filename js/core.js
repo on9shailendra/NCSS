@@ -1909,6 +1909,265 @@ function getScheduledAdvanceForMonth(pk, targetMonth) {
   };
 }
 
+// =========================================================================
+// MULTI-SITE MONTHLY DUTY COMBINER ENGINE
+// Combines a guard's duties across multiple sites in the same month into ONE
+// single monthly Payment Sheet ledger row (e.g., Site 1 = 5, Site 2 = 5,
+// Site 3 = 5 => Total 15 days), while keeping site-wise breakdown for hover.
+// =========================================================================
+function getGuardMonthlySiteDuties(pk, month) {
+  if (!pk || !month || !state) return { totalDuties: 0, breakdown: [], siteCount: 0, isMultiSite: false };
+  const raw = [];
+  const siteOrder = new Map((state.sites || []).map((s, idx) => [s.id, idx]));
+
+  (state.sheets || []).forEach(sh => {
+    if (sh.month !== month) return;
+    const g = (sh.guards || []).find(x => (x.pk || x.id) === pk);
+    if (!g) return;
+    const duties = computeGuardRow(g).totalDuties;
+    const siteObj = (state.sites || []).find(s => s.id === sh.siteId);
+    raw.push({
+      siteId: sh.siteId,
+      siteName: siteObj?.name || 'Site',
+      days: duties,
+      order: siteOrder.has(sh.siteId) ? siteOrder.get(sh.siteId) : 9999
+    });
+  });
+
+  // Merge if same site somehow appeared twice, then keep sites with days > 0 (or all if all 0)
+  const mergedMap = new Map();
+  raw.forEach(item => {
+    if (!mergedMap.has(item.siteId)) {
+      mergedMap.set(item.siteId, { siteId: item.siteId, siteName: item.siteName, days: item.days, order: item.order });
+    } else {
+      mergedMap.get(item.siteId).days += item.days;
+    }
+  });
+  let list = Array.from(mergedMap.values()).sort((a, b) => a.order - b.order);
+  const nonZero = list.filter(x => x.days > 0);
+  if (nonZero.length > 0) list = nonZero;
+
+  const breakdown = list.map(x => ({ siteId: x.siteId, siteName: x.siteName, days: x.days }));
+  const totalDuties = breakdown.reduce((s, x) => s + (Number(x.days) || 0), 0);
+  return {
+    totalDuties,
+    breakdown,
+    siteCount: breakdown.length,
+    isMultiSite: breakdown.length > 1
+  };
+}
+
+function resolveCanonicalPaySiteForGuard(pk, month, breakdown = [], existingMatches = []) {
+  // 1. Keep already-Paid row's site so paid history never shifts unexpectedly
+  const paidMatch = (existingMatches || []).find(m => m.row && m.row.paidStatus === 'Paid');
+  if (paidMatch) return paidMatch.ps.siteId;
+
+  // 2. Keep locked Payment Sheet's site if any
+  const lockedMatch = (existingMatches || []).find(m => m.ps && m.ps.adminApproved);
+  if (lockedMatch) return lockedMatch.ps.siteId;
+
+  const p = getPersonnelByPK(pk);
+  const activeSiteIds = new Set((breakdown || []).map(b => b.siteId));
+  const matchSiteIds = new Set((existingMatches || []).map(m => m.ps.siteId));
+
+  // 3. Guard's Primary Site if they worked there or already have a row there
+  if (p?.siteId && (activeSiteIds.has(p.siteId) || matchSiteIds.has(p.siteId))) {
+    return p.siteId;
+  }
+
+  // 4. Site with highest duties in this month (tie-breaker: state.sites order)
+  if (breakdown && breakdown.length > 0) {
+    let best = breakdown[0];
+    for (let i = 1; i < breakdown.length; i++) {
+      if ((Number(breakdown[i].days) || 0) > (Number(best.days) || 0)) best = breakdown[i];
+    }
+    return best.siteId;
+  }
+
+  if (existingMatches && existingMatches.length > 0) return existingMatches[0].ps.siteId;
+  return p?.siteId || (state.sites?.[0]?.id || '');
+}
+
+function getPaymentRowSiteBreakdown(row, psSiteId, month) {
+  const att = getGuardMonthlySiteDuties(row.pk, month);
+  if (att.breakdown.length > 0) {
+    return {
+      breakdown: att.breakdown,
+      totalDuties: att.totalDuties,
+      siteCount: att.breakdown.length,
+      isMultiSite: att.breakdown.length > 1
+    };
+  }
+  if (Array.isArray(row.siteBreakdown) && row.siteBreakdown.length > 0) {
+    const clean = row.siteBreakdown.map(b => ({
+      siteId: b.siteId,
+      siteName: (state.sites || []).find(s => s.id === b.siteId)?.name || b.siteName || 'Site',
+      days: Number(b.days) || 0
+    }));
+    const tot = clean.reduce((s, x) => s + x.days, 0);
+    return { breakdown: clean, totalDuties: tot, siteCount: clean.length, isMultiSite: clean.length > 1 };
+  }
+  const siteObj = (state.sites || []).find(s => s.id === psSiteId);
+  const d = Number(row.workDays) || 0;
+  return {
+    breakdown: [{ siteId: psSiteId, siteName: siteObj?.name || 'Site', days: d }],
+    totalDuties: d,
+    siteCount: 1,
+    isMultiSite: false
+  };
+}
+
+function consolidateMultiSitePaymentSheetsForMonth(month, options = {}) {
+  if (!month || !state) return { changed: false, mergedCount: 0 };
+  const forceSyncAttendance = Boolean(options.forceSyncAttendance);
+  const createMissingSheets = Boolean(options.createMissingSheets);
+  const saveIfChanged = Boolean(options.saveIfChanged);
+
+  const allPks = new Set();
+  (state.sheets || []).forEach(sh => {
+    if (sh.month !== month) return;
+    (sh.guards || []).forEach(g => allPks.add(g.pk || g.id));
+  });
+  (state.paymentSheets || []).forEach(ps => {
+    if (ps.month !== month) return;
+    (ps.rows || []).forEach(r => allPks.add(r.pk));
+  });
+
+  let changed = false;
+  let mergedCount = 0;
+
+  allPks.forEach(pk => {
+    if (!pk) return;
+    const attInfo = getGuardMonthlySiteDuties(pk, month);
+    const matches = [];
+    (state.paymentSheets || []).forEach(ps => {
+      if (ps.month !== month) return;
+      const row = (ps.rows || []).find(r => r.pk === pk);
+      if (row) matches.push({ ps, row });
+    });
+
+    if (matches.length === 0) {
+      if (!createMissingSheets || attInfo.breakdown.length === 0) return;
+      const canonicalSiteId = resolveCanonicalPaySiteForGuard(pk, month, attInfo.breakdown, []);
+      if (!canonicalSiteId) return;
+      let targetPs = (state.paymentSheets || []).find(x => x.siteId === canonicalSiteId && x.month === month);
+      if (!targetPs) {
+        targetPs = {
+          id: `pay-${canonicalSiteId}-${month}`,
+          siteId: canonicalSiteId,
+          month,
+          monthDays: getSiteAttendanceSlots(canonicalSiteId, month).totalDays,
+          rows: []
+        };
+        state.paymentSheets.push(targetPs);
+      }
+      if (targetPs.adminApproved) return;
+      const p = getPersonnelByPK(pk) || {};
+      const advInfo = getScheduledAdvanceForMonth(pk, month);
+      targetPs.rows.push({
+        pk,
+        workDays: attInfo.totalDuties,
+        siteBreakdown: attInfo.breakdown,
+        workDaysManualOverride: false,
+        minWages: p.minWages || 0,
+        monthlySalary: p.monthlySalary || 0,
+        basicPay: (p.basicPay !== undefined && p.basicPay !== null && p.basicPay !== '') ? Number(p.basicPay) : (p.minWages || p.monthlySalary || 0),
+        epfEnabled: Boolean(p.epfEnabled),
+        esicEnabled: Boolean(p.esicEnabled),
+        epfOverride: null,
+        esicOverride: null,
+        advanceCut: advInfo.totalDue,
+        advanceManualOverride: false,
+        dressDed: 0,
+        insuranceDed: 100,
+        regDed: 0,
+        otherDed: 0,
+        paidStatus: 'Pending',
+        paidDate: '',
+        paidMode: 'Bank Transfer'
+      });
+      changed = true;
+      return;
+    }
+
+    if (matches.length > 1) {
+      const canonicalSiteId = resolveCanonicalPaySiteForGuard(pk, month, attInfo.breakdown, matches);
+      let canonicalMatch = matches.find(m => m.ps.siteId === canonicalSiteId) || matches[0];
+      const baseRow = canonicalMatch.row;
+
+      // Build breakdown from attendance if available, else from the duplicate site rows
+      const mergedBreakdown = attInfo.breakdown.length > 0
+        ? attInfo.breakdown
+        : matches.map(m => ({
+            siteId: m.ps.siteId,
+            siteName: (state.sites || []).find(s => s.id === m.ps.siteId)?.name || 'Site',
+            days: Number(m.row.workDays) || 0
+          }));
+      const mergedDays = attInfo.breakdown.length > 0
+        ? attInfo.totalDuties
+        : matches.reduce((s, m) => s + (Number(m.row.workDays) || 0), 0);
+
+      if (!canonicalMatch.ps.adminApproved) {
+        if (baseRow.paidStatus !== 'Paid' || forceSyncAttendance) {
+          baseRow.workDays = mergedDays;
+          baseRow.esicOverride = null;
+        }
+        baseRow.siteBreakdown = mergedBreakdown;
+        // Preserve statutory flags and non-zero deductions once (never triple-deduct)
+        matches.forEach(m => {
+          if (m.row === baseRow) return;
+          if (m.row.epfEnabled && !baseRow.epfEnabled) baseRow.epfEnabled = true;
+          if (m.row.esicEnabled && !baseRow.esicEnabled) baseRow.esicEnabled = true;
+          if (!baseRow.dressDed && m.row.dressDed) baseRow.dressDed = m.row.dressDed;
+          if (!baseRow.regDed && m.row.regDed) baseRow.regDed = m.row.regDed;
+          if (!baseRow.otherDed && m.row.otherDed) baseRow.otherDed = m.row.otherDed;
+          if (!baseRow.advanceCut && m.row.advanceCut) baseRow.advanceCut = m.row.advanceCut;
+        });
+      }
+
+      // Remove duplicate shadow rows from non-canonical unlocked payment sheets
+      matches.forEach(m => {
+        if (m.ps.id === canonicalMatch.ps.id) return;
+        if (m.ps.adminApproved) return;
+        m.ps.rows = (m.ps.rows || []).filter(r => r.pk !== pk);
+        changed = true;
+      });
+      mergedCount++;
+      return;
+    }
+
+    // Single existing row: keep siteBreakdown and combined multi-site workDays fresh
+    const { ps, row } = matches[0];
+    if (attInfo.breakdown.length > 0) {
+      const prevBdJson = JSON.stringify(row.siteBreakdown || []);
+      const nextBdJson = JSON.stringify(attInfo.breakdown);
+      if (prevBdJson !== nextBdJson) {
+        row.siteBreakdown = attInfo.breakdown;
+        changed = true;
+      }
+      if (!ps.adminApproved && row.paidStatus !== 'Paid') {
+        if (forceSyncAttendance) {
+          row.workDaysManualOverride = false;
+          if (Number(row.workDays) !== attInfo.totalDuties) {
+            row.workDays = attInfo.totalDuties;
+            row.esicOverride = null;
+            changed = true;
+          }
+        } else if (!row.workDaysManualOverride && Number(row.workDays) !== attInfo.totalDuties) {
+          row.workDays = attInfo.totalDuties;
+          row.esicOverride = null;
+          changed = true;
+        }
+      }
+    }
+  });
+
+  if (changed && saveIfChanged) {
+    saveState();
+  }
+  return { changed, mergedCount };
+}
+
 function computeGuardRow(guard) {
   let P = 0, OT = 0, A = 0, L = 0;
   Object.values(guard.days || {}).forEach(code => {
