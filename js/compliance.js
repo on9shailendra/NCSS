@@ -1459,7 +1459,7 @@ function renderEcrGeneratorPage() {
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative w-64">
             <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none"></i>
-            <input type="text" value="${escapeHtml(ecrSearchQuery)}" oninput="ecrSearchQuery=this.value; renderMain()" placeholder="Search Name, UAN, Site..." class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-700 text-xs focus:border-amber-500 focus:outline-none" />
+            <input id="ecr-search-input" type="text" value="${escapeHtml(ecrSearchQuery)}" oninput="handleSearchInput('ecr', this)" placeholder="Search Name, UAN, Site..." class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-700 text-xs focus:border-amber-500 focus:outline-none" />
           </div>
           <div class="inline-flex rounded-xl bg-slate-100 dark:bg-obsidian-950 p-0.5 border border-slate-200 dark:border-slate-800 text-[11px] font-bold">
             <button type="button" onclick="ecrFilterSource='ALL'; renderMain()" class="px-2.5 py-1 rounded-lg ${ecrFilterSource === 'ALL' ? 'bg-amber-500 text-obsidian-950' : 'text-slate-600 dark:text-slate-400'}">All (${allRows.length})</button>
@@ -2797,7 +2797,7 @@ function renderEsicGeneratorPage() {
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative w-64">
             <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none"></i>
-            <input type="text" value="${escapeHtml(esicSearchQuery)}" oninput="esicSearchQuery=this.value; renderMain()" placeholder="Search Name, 10-digit IP, Site..." class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-700 text-xs focus:border-purple-500 focus:outline-none" />
+            <input id="esic-search-input" type="text" value="${escapeHtml(esicSearchQuery)}" oninput="handleSearchInput('esic', this)" placeholder="Search Name, 10-digit IP, Site..." class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-700 text-xs focus:border-purple-500 focus:outline-none" />
           </div>
           <div class="inline-flex rounded-xl bg-slate-100 dark:bg-obsidian-950 p-0.5 border border-slate-200 dark:border-slate-800 text-[11px] font-bold">
             <button type="button" onclick="esicFilterSource='ALL'; renderMain()" class="px-2.5 py-1 rounded-lg ${esicFilterSource === 'ALL' ? 'bg-purple-600 text-white' : 'text-slate-600 dark:text-slate-400'}">All (${allRows.length})</button>
@@ -2916,8 +2916,18 @@ function openModal(id) {
 function closeModal(id) {
   document.getElementById(id).classList.add('hidden');
 }
-function safeIcons() {
-  try { if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons(); } catch (e) {}
+function safeIcons(rootEl = null) {
+  try {
+    if (typeof lucide === 'undefined' || !lucide.createIcons) return;
+    if (rootEl && rootEl.querySelector) {
+      if (!rootEl.querySelector('[data-lucide]')) return;
+      lucide.createIcons({ root: rootEl });
+    } else {
+      lucide.createIcons();
+    }
+  } catch (e) {
+    try { if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons(); } catch (e2) {}
+  }
 }
 function applySavedTheme() {
   let saved = 'light';

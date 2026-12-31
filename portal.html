@@ -1591,25 +1591,30 @@
     </div>
   </div>
 
-  <!-- Modal 10: Payment Sheet PDF Preview & Print Modal -->
-  <div id="modal-payment-pdf" class="hidden fixed inset-0 z-[115] bg-obsidian-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-    <div class="bg-white text-slate-900 rounded-2xl max-w-6xl w-full shadow-2xl overflow-hidden my-auto">
-      <div class="no-print flex items-center justify-between px-5 py-3.5 bg-obsidian-900 text-white border-b border-slate-800">
+  <!-- Modal 10: Payment Sheet Multi-Layout Print & Export Studio -->
+  <div id="modal-payment-pdf" class="hidden fixed inset-0 z-[115] bg-obsidian-950/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="bg-white text-slate-900 rounded-2xl max-w-[1440px] w-full shadow-2xl overflow-hidden my-auto max-h-[95vh] flex flex-col">
+      <div class="no-print flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 bg-obsidian-900 text-white border-b border-slate-800 shrink-0">
         <div class="flex items-center gap-2 text-sm font-bold">
-          <i data-lucide="wallet" class="w-4 h-4 text-gold-400"></i>
-          <span>Formatted Monthly Salary & Payment Sheet (PDF Preview)</span>
+          <i data-lucide="wallet" class="w-4 h-4 text-gold-400 shrink-0"></i>
+          <span>Payment Sheet Print &amp; Export Studio (No Basic Pay on Print)</span>
         </div>
-        <div class="flex items-center gap-2">
-          <button onclick="downloadPaymentModalJPG()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="exportCurrentPaymentModalExcel()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Excel (This Layout)
+          </button>
+          <button type="button" onclick="downloadPaymentModalJPG()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition">
             <i data-lucide="image" class="w-3.5 h-3.5"></i> Download JPG
           </button>
-          <button onclick="printPaymentPDF()" class="px-4 py-1.5 rounded-lg bg-gold-400 hover:bg-amber-400 text-obsidian-950 text-xs font-bold inline-flex items-center gap-1.5">
+          <button type="button" onclick="printPaymentPDF()" class="px-4 py-1.5 rounded-lg bg-gold-400 hover:bg-amber-400 text-obsidian-950 text-xs font-extrabold inline-flex items-center gap-1.5 shadow transition">
             <i data-lucide="printer" class="w-3.5 h-3.5"></i> Download / Print PDF
           </button>
-          <button onclick="closeModal('modal-payment-pdf')" class="p-1.5 rounded-lg text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+          <button type="button" onclick="closeModal('modal-payment-pdf')" class="p-1.5 rounded-lg text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
         </div>
       </div>
-      <div id="payment-print-area" class="p-5 sm:p-6 overflow-x-auto"></div>
+      <!-- Live Multi-Layout Switcher & Scope Controls (Hidden While Printing) -->
+      <div id="payment-pdf-toolbar" class="no-print px-5 py-3 bg-slate-100 border-b border-slate-200 shrink-0"></div>
+      <div id="payment-print-area" class="p-4 sm:p-5 overflow-auto flex-1"></div>
     </div>
   </div>
 

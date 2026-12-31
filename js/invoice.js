@@ -5528,7 +5528,9 @@ function renderSummaryModule() {
     <div class="grid lg:grid-cols-12 gap-5 mb-6">
       <div class="lg:col-span-8 bg-white dark:bg-obsidian-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
         <h4 class="font-display text-lg font-bold uppercase mb-3">Site-Wise Billing Comparison (₹)</h4>
-        <div class="h-64 relative"><canvas id="summarySiteChart"></canvas></div>
+        <div class="overflow-x-auto pb-1">
+          <div class="h-64 relative" style="min-width:${Math.max(520, (state.sites || []).length * 56)}px"><canvas id="summarySiteChart"></canvas></div>
+        </div>
       </div>
       <div class="lg:col-span-4 bg-white dark:bg-obsidian-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
         <h4 class="font-display text-lg font-bold uppercase mb-3">GST vs Non-GST Split</h4>
@@ -5735,13 +5737,13 @@ function renderSummaryModule() {
     type: 'bar',
     data: {
       labels: siteTotals.map(s => s.name),
-      datasets: [{ label: 'Total Billed (₹)', data: siteTotals.map(s => s.total), backgroundColor: '#F5B82E', borderRadius: 8 }]
+      datasets: [{ label: 'Total Billed (₹)', data: siteTotals.map(s => s.total), backgroundColor: '#F5B82E', borderRadius: 8, maxBarThickness: 28 }]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
       scales: {
         y: { beginAtZero: true, ticks: { color: textColor }, grid: { color: gridColor } },
-        x: { ticks: { color: textColor }, grid: { display: false } }
+        x: { ticks: { color: textColor, autoSkip: false, maxRotation: 35, font: { size: 10 } }, grid: { display: false } }
       },
       plugins: { legend: { display: false } }
     }

@@ -964,16 +964,18 @@ function renderCommandDashboardPage() {
             <div class="relative h-60 flex-1"><canvas id="dash-chart-trend"></canvas></div>
           </div>
 
-          <!-- Chart 2: Site-Wise Attendance Compliance Gauge -->
+          <!-- Chart 2: Site-Wise Attendance Compliance Gauge (Auto-Scaled Scrollable — Zero Bar Collapse!) -->
           <div class="lg:col-span-4 ncss-glass rounded-2xl p-5 flex flex-col">
-            <div class="flex items-center justify-between mb-3">
-              <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div class="min-w-0">
                 <h3 class="font-display text-lg font-bold uppercase text-slate-900 dark:text-white leading-none">Attendance Compliance</h3>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${formatMonthLabel(currYM)} Daily Marking % by Site</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">${formatMonthLabel(currYM)} Daily Marking %${siteComplianceArr.length > 8 ? ' • Scroll to view all ' + siteComplianceArr.length : ' by Site'}</p>
               </div>
-              <span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">Live</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold shrink-0">${siteComplianceArr.length} Sites &bull; Live</span>
             </div>
-            <div class="relative h-60 flex-1"><canvas id="dash-chart-att"></canvas></div>
+            <div class="max-h-[268px] overflow-y-auto pr-1 flex-1">
+              <div class="relative w-full" style="height:${Math.max(225, siteComplianceArr.length * 28 + 34)}px"><canvas id="dash-chart-att"></canvas></div>
+            </div>
           </div>
 
           <!-- Chart 3: Client Collection Health Donut -->
@@ -993,7 +995,9 @@ function renderCommandDashboardPage() {
               <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${formatMonthLabel(currYM)} Daily Attendance Reporting Progress</p>
             </div>
           </div>
-          <div class="relative h-56"><canvas id="dash-chart-att"></canvas></div>
+          <div class="max-h-[300px] overflow-y-auto pr-1">
+            <div class="relative w-full" style="height:${Math.max(220, siteComplianceArr.length * 28 + 34)}px"><canvas id="dash-chart-att"></canvas></div>
+          </div>
         </div>
       `}
 
@@ -1084,7 +1088,6 @@ function renderCommandDashboardPage() {
       </div>
     </div>`;
 
-  safeIcons();
   animateKpiCounters();
 
   // Render Interactive Chart.js Analytics
@@ -1093,29 +1096,47 @@ function renderCommandDashboardPage() {
   const gridClr = isDark ? 'rgba(51,65,85,0.45)' : 'rgba(203,213,225,0.65)';
 
   if (typeof Chart !== 'undefined') {
-    // Chart 2: Attendance Compliance Gauge
+    // Chart 2: Attendance Compliance Gauge (Dynamic Spacing + Scrollable — Zero Overlap!)
     const attCanvas = document.getElementById('dash-chart-att');
     if (attCanvas) {
       activeCharts.dashAtt = new Chart(attCanvas, {
         type: 'bar',
         data: {
-          labels: siteComplianceArr.map(x => x.site.name.length > 18 ? x.site.name.slice(0, 17) + '…' : x.site.name),
+          labels: siteComplianceArr.map(x => x.site.name.length > 21 ? x.site.name.slice(0, 20) + '…' : x.site.name),
           datasets: [{
             label: 'Marked %',
             data: siteComplianceArr.map(x => x.compPct),
             backgroundColor: siteComplianceArr.map(x => x.compPct >= 80 ? '#10B981' : (x.compPct >= 40 ? '#F5B82E' : '#EF4444')),
-            borderRadius: 8,
-            barThickness: 18
+            borderRadius: 6,
+            maxBarThickness: 15,
+            barPercentage: 0.72,
+            categoryPercentage: 0.78,
+            minBarLength: 5
           }]
         },
         options: {
           indexAxis: 'y',
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
+          animation: { duration: 280 },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                title: (items) => {
+                  const idx = items?.[0]?.dataIndex ?? 0;
+                  return siteComplianceArr[idx]?.site?.name || '';
+                },
+                label: (ctx) => {
+                  const item = siteComplianceArr[ctx.dataIndex];
+                  return ` ${ctx.raw}% Marked • Today: ${item?.presentToday || 0}/${item?.guardsCount || 0} Present`;
+                }
+              }
+            }
+          },
           scales: {
-            x: { min: 0, max: 100, ticks: { color: txtClr, callback: v => v + '%' }, grid: { color: gridClr } },
-            y: { ticks: { color: txtClr, font: { size: 10, weight: 'bold' } }, grid: { display: false } }
+            x: { min: 0, max: 100, ticks: { color: txtClr, font: { size: 10 }, callback: v => v + '%' }, grid: { color: gridClr } },
+            y: { ticks: { color: txtClr, autoSkip: false, font: { size: 10, weight: 'bold' } }, grid: { display: false } }
           }
         }
       });
@@ -1156,7 +1177,7 @@ function renderCommandDashboardPage() {
             maintainAspectRatio: false,
             plugins: { legend: { labels: { color: txtClr, boxWidth: 10, font: { size: 10 } } } },
             scales: {
-              x: { ticks: { color: txtClr }, grid: { display: false } },
+              x: { ticks: { color: txtClr, autoSkip: false, maxRotation: 30, font: { size: 10 } }, grid: { display: false } },
               y: { ticks: { color: txtClr, callback: v => '₹' + Math.round(v / 1000) + 'k' }, grid: { color: gridClr } }
             }
           }
@@ -2265,7 +2286,9 @@ function renderMultiSitePnLPage() {
       <!-- Chart -->
       <div class="ncss-glass rounded-2xl p-5">
         <h3 class="font-display text-lg font-bold uppercase mb-3">Site-Wise Profitability Comparison (${pnlSelectedMonth === 'ALL' ? 'All Months' : formatMonthLabel(pnlSelectedMonth)})</h3>
-        <div class="relative h-64"><canvas id="pnl-bar-chart"></canvas></div>
+        <div class="overflow-x-auto pb-1">
+          <div class="relative h-64" style="min-width:${Math.max(560, rows.length * 68)}px"><canvas id="pnl-bar-chart"></canvas></div>
+        </div>
       </div>
 
       <!-- Detailed Site P&L Table -->

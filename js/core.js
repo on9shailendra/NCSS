@@ -750,6 +750,25 @@ let sbRealtimeChannel = null;
 let sbCloudReady = false;
 let sbIsPushing = false;
 let lastCloudHashes = {};
+let lastLocalPushAt = {};
+let sbPushDebounceTimer = null;
+let sbRealtimeRenderTimer = null;
+let __ncssLastRenderedTab = null;
+
+// Deterministic key-sorted JSON serializer so PostgreSQL JSONB key-reordering NEVER triggers false realtime reloads!
+function canonicalJsonString(val) {
+  if (val === null || typeof val !== 'object') return JSON.stringify(val);
+  if (Array.isArray(val)) return '[' + val.map(canonicalJsonString).join(',') + ']';
+  const keys = Object.keys(val).sort();
+  let out = '{';
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (val[k] === undefined) continue;
+    if (out.length > 1) out += ',';
+    out += JSON.stringify(k) + ':' + canonicalJsonString(val[k]);
+  }
+  return out + '}';
+}
 const CLOUD_COLLECTION_KEYS = [
   'sites', 'personnel', 'users', 'sheets', 'advances',
   'paymentSheets', 'invoices', 'sitePayments', 'requestLetters', 'sentUpdates',
@@ -1248,7 +1267,7 @@ function applyCollectionPayload(stateObj, key, payload) {
 
 function snapshotCurrentHashes() {
   CLOUD_COLLECTION_KEYS.forEach(k => {
-    lastCloudHashes[k] = JSON.stringify(extractCollectionPayload(state, k));
+    lastCloudHashes[k] = canonicalJsonString(extractCollectionPayload(state, k));
   });
 }
 
@@ -1358,7 +1377,7 @@ async function pushDirtyCollectionsToSupabase() {
 
   CLOUD_COLLECTION_KEYS.forEach(key => {
     const payload = extractCollectionPayload(state, key);
-    const serialized = JSON.stringify(payload);
+    const serialized = canonicalJsonString(payload);
     if (serialized !== lastCloudHashes[key]) {
       dirtyRows.push({
         key,
@@ -1374,6 +1393,9 @@ async function pushDirtyCollectionsToSupabase() {
   });
 
   if (!dirtyRows.length) return;
+  const pushStamp = Date.now();
+  dirtyRows.forEach(d => { lastLocalPushAt[d.key] = pushStamp; });
+
   try {
     sbIsPushing = true;
     updateCloudStatusBadge('syncing', 'Saving to Cloud...');
@@ -1382,7 +1404,11 @@ async function pushDirtyCollectionsToSupabase() {
       .upsert(dirtyRows.map(d => d.row), { onConflict: 'collection_key' });
     if (error) throw error;
 
-    dirtyRows.forEach(d => { lastCloudHashes[d.key] = d.serialized; });
+    const doneStamp = Date.now();
+    dirtyRows.forEach(d => {
+      lastCloudHashes[d.key] = d.serialized;
+      lastLocalPushAt[d.key] = doneStamp;
+    });
 
     // Log lightweight audit entry (non-blocking)
     try {
@@ -1399,8 +1425,25 @@ async function pushDirtyCollectionsToSupabase() {
     updateCloudStatusBadge('error', 'Cloud Save Failed');
     showToast('Saved locally, but Cloud Sync failed. Check internet connection.', 'error');
   } finally {
-    setTimeout(() => { sbIsPushing = false; }, 400);
+    setTimeout(() => { sbIsPushing = false; }, 1200);
   }
+}
+
+function scheduleDebouncedRealtimeRender(toastMsg = '') {
+  if (sbRealtimeRenderTimer) clearTimeout(sbRealtimeRenderTimer);
+  sbRealtimeRenderTimer = setTimeout(() => {
+    sbRealtimeRenderTimer = null;
+    if (!currentUser) return;
+    renderLatestChangeHeaderPill();
+    // Never yank focus away if user is currently typing inside an input/textarea/select!
+    const ae = document.activeElement;
+    const isTyping = ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName) && !ae.disabled && !ae.readOnly;
+    if (!hasUnsavedWorkOnCurrentTab() && !isTyping) {
+      renderSidebar();
+      renderMain({ refreshChrome: true });
+      if (toastMsg) showToast(toastMsg, 'info');
+    }
+  }, 240);
 }
 
 function subscribeSupabaseRealtime() {
@@ -1412,15 +1455,23 @@ function subscribeSupabaseRealtime() {
         if (sbIsPushing) return;
         const rec = payload.new;
         if (!rec || !CLOUD_COLLECTION_KEYS.includes(rec.collection_key)) return;
-        const incomingStr = JSON.stringify(rec.payload);
-        if (incomingStr === lastCloudHashes[rec.collection_key]) return;
+        const key = rec.collection_key;
 
-        applyCollectionPayload(state, rec.collection_key, rec.payload);
-        lastCloudHashes[rec.collection_key] = incomingStr;
+        // Ignore our own recent push echoes (Postgres JSONB broadcasts can arrive 500ms-2500ms later!)
+        const incomingCanon = canonicalJsonString(rec.payload);
+        if (incomingCanon === lastCloudHashes[key]) return;
+        const myActor = currentUser ? `${currentUser.name} (${currentUser.role})` : '';
+        if (lastLocalPushAt[key] && (Date.now() - lastLocalPushAt[key]) < 3500 && (!myActor || rec.updated_by === myActor)) {
+          lastCloudHashes[key] = incomingCanon;
+          return;
+        }
+
+        applyCollectionPayload(state, key, rec.payload);
+        lastCloudHashes[key] = incomingCanon;
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
 
         if (currentUser) {
-          if (rec.collection_key === 'users') {
+          if (key === 'users') {
             const updatedMe = state.users.find(u => u.id === currentUser.id);
             if (updatedMe && !updatedMe.active) {
               logout(true);
@@ -1429,15 +1480,14 @@ function subscribeSupabaseRealtime() {
             }
             if (updatedMe) currentUser = updatedMe;
           }
-          renderLatestChangeHeaderPill();
-          renderSidebar();
-          if (!hasUnsavedWorkOnCurrentTab()) {
-            renderMain();
-            if (activeTab === 'roster' && (rec.collection_key === 'settings' || rec.collection_key === 'sites' || rec.collection_key === 'sheets')) {
-              showToast(`Shift Roster synced live (${rec.updated_by || 'Team'})!`, 'info');
-            }
+          if (hasUnsavedWorkOnCurrentTab()) {
+            renderLatestChangeHeaderPill();
+            showToast(`Cloud update received (${key}). Save your edits to sync.`, 'info');
           } else {
-            showToast(`Cloud update received (${rec.collection_key}). Save your edits to sync.`, 'info');
+            const msg = (activeTab === 'roster' && (key === 'settings' || key === 'sites' || key === 'sheets'))
+              ? `Shift Roster synced live (${rec.updated_by || 'Team'})!`
+              : '';
+            scheduleDebouncedRealtimeRender(msg);
           }
         }
       })
@@ -1449,7 +1499,7 @@ function subscribeSupabaseRealtime() {
             showToast(`New Website Inquiry from ${payload.new.name || 'Visitor'}!`, 'info');
           }
           if (activeTab === 'inquiries' || activeTab === 'attendance' || activeTab === 'summary') {
-            if (!hasUnsavedWorkOnCurrentTab()) renderMain();
+            if (!hasUnsavedWorkOnCurrentTab()) scheduleDebouncedRealtimeRender();
           }
         }
       })
@@ -1543,7 +1593,11 @@ function saveState() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
   captureCleanSnapshots('all');
   if (sbClient && sbCloudReady) {
-    pushDirtyCollectionsToSupabase();
+    if (sbPushDebounceTimer) clearTimeout(sbPushDebounceTimer);
+    sbPushDebounceTimer = setTimeout(() => {
+      sbPushDebounceTimer = null;
+      pushDirtyCollectionsToSupabase();
+    }, 140);
   }
 }
 
@@ -3294,8 +3348,11 @@ function closeMobileSidebar() {
   document.getElementById('sidebar-backdrop').classList.add('hidden');
 }
 
-function renderMain() {
-  // Preserve table horizontal scroll & vertical window scroll so re-renders never jump back!
+function renderMain(opts = {}) {
+  const isTabSwitch = Boolean(opts.animate) || (__ncssLastRenderedTab !== activeTab);
+  const refreshChrome = isTabSwitch || Boolean(opts.refreshChrome);
+
+  // Preserve ALL scrollable table positions & window scroll so in-page edits NEVER jump or blink!
   const prevAttScroll = document.getElementById('attendance-table-scroll')?.scrollLeft || 0;
   const prevPayScroll = document.getElementById('payment-table-scroll')?.scrollLeft || 0;
   const prevEcrScroll = document.getElementById('ecr-table-scroll')?.scrollLeft || 0;
@@ -3307,13 +3364,19 @@ function renderMain() {
 
   const mc = document.getElementById('main-content');
   if (mc) {
-    mc.classList.remove('ncss-page-enter');
-    void mc.offsetWidth;
-    mc.classList.add('ncss-page-enter');
+    if (isTabSwitch) {
+      mc.classList.remove('ncss-page-enter');
+      void mc.offsetWidth;
+      mc.classList.add('ncss-page-enter');
+    } else {
+      mc.classList.remove('ncss-page-enter');
+    }
   }
   if (!hasModulePermission(activeTab, currentUser)) {
     activeTab = getDefaultTabForUser(currentUser);
   }
+  __ncssLastRenderedTab = activeTab;
+
   if (activeTab === 'dashboard') renderCommandDashboardPage();
   else if (activeTab === 'attendance') renderAttendanceModule();
   else if (activeTab === 'roster') renderShiftRosterPage();
@@ -3333,12 +3396,18 @@ function renderMain() {
   else if (activeTab === 'summary') renderSummaryModule();
   else if (activeTab === 'sites') renderSitesSetupModule();
   else if (activeTab === 'users') renderUsersModule();
-  renderAdminBranchSwitcher();
-  updateComplianceAlertsBadge();
-  renderMobileBottomNav();
-  safeIcons();
 
-  // Restore horizontal table scroll positions immediately after DOM update
+  if (refreshChrome) {
+    renderAdminBranchSwitcher();
+    updateComplianceAlertsBadge();
+    renderMobileBottomNav();
+    safeIcons();
+  } else {
+    // Fast path for in-page edits: only hydrate icons inside #main-content!
+    safeIcons(mc);
+  }
+
+  // Restore horizontal table scroll positions & vertical window scroll cleanly!
   const attEl = document.getElementById('attendance-table-scroll');
   if (attEl && prevAttScroll > 0) attEl.scrollLeft = prevAttScroll;
   const payEl = document.getElementById('payment-table-scroll');
@@ -3347,8 +3416,7 @@ function renderMain() {
   if (ecrEl && prevEcrScroll > 0) ecrEl.scrollLeft = prevEcrScroll;
   const esicEl = document.getElementById('esic-table-scroll');
   if (esicEl && prevEsicScroll > 0) esicEl.scrollLeft = prevEsicScroll;
-  if (prevWinY > 0 && (activeTab === 'attendance' || activeTab === 'payment' || activeTab === 'ecr' || activeTab === 'esic')) {
+  if (!isTabSwitch && prevWinY > 0) {
     window.scrollTo(0, prevWinY);
   }
 }
-

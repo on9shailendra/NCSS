@@ -3368,9 +3368,11 @@ function handleSearchInput(which, el) {
   else if (which === 'pay') paySearchQuery = el.value;
   else if (which === 'inq') inquirySearchQuery = el.value;
   else if (which === 'inv') invSearchQuery = el.value;
+  else if (which === 'ecr') ecrSearchQuery = el.value;
+  else if (which === 'esic') esicSearchQuery = el.value;
   else masterSearchQuery = el.value;
   renderMain();
-  const idMap = { adv: 'adv-search-input', pay: 'pay-search-input', inq: 'inq-search-input', inv: 'inv-search-input', master: 'master-search-input' };
+  const idMap = { adv: 'adv-search-input', pay: 'pay-search-input', inq: 'inq-search-input', inv: 'inv-search-input', ecr: 'ecr-search-input', esic: 'esic-search-input', master: 'master-search-input' };
   const target = document.getElementById(idMap[which]);
   if (target) {
     target.focus();

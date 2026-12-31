@@ -1780,9 +1780,11 @@ async function downloadAttendanceModalJPG() {
 
 async function downloadPaymentModalJPG() {
   const el = document.querySelector('#payment-print-area > div') || document.getElementById('payment-print-area');
-  const site = paySelectedSite === 'ALL' ? null : state.sites.find(s => s.id === paySelectedSite);
-  const fname = `NCSS_PaymentSheet_${site ? site.name : 'All_Sites'}_${paySelectedMonth}`;
-  await downloadElementAsJPG(el, fname, { expandWidth: true, minWidth: 1080, grayscale: Boolean(lastPaymentModalMarks?.grayscale) });
+  const fname = (typeof getActivePaymentPrintFilename === 'function')
+    ? getActivePaymentPrintFilename()
+    : `NCSS_PaymentSheet_${paySelectedMonth}`;
+  const isLand = (typeof payPrintModalState !== 'undefined' && payPrintModalState?.orientation === 'landscape');
+  await downloadElementAsJPG(el, fname, { expandWidth: true, minWidth: isLand ? 1140 : 800, grayscale: Boolean(lastPaymentModalMarks?.grayscale) });
 }
 
 async function downloadReqLetterAsJPG(grayscale = false) {
@@ -2068,12 +2070,13 @@ function executeDownloadWithOptions(marksOrStamp, legacySig) {
       exportFormattedAttendanceExcel(ctx.sheetId, m);
     }
   } else if (ctx.type === 'payment') {
+    const layoutOpts = ctx.layoutOpts || null;
     if (ctx.format === 'pdf') {
-      openPaymentPDFModal(ctx.siteId, ctx.month, m);
+      openPaymentPDFModal(ctx.siteId, ctx.month, m, false, false, layoutOpts);
     } else if (ctx.format === 'jpg') {
-      openPaymentPDFModal(ctx.siteId, ctx.month, m, false, true);
+      openPaymentPDFModal(ctx.siteId, ctx.month, m, false, true, layoutOpts);
     } else {
-      exportPaymentSheetExcel(ctx.siteId, ctx.month, m);
+      exportPaymentSheetExcel(ctx.siteId, ctx.month, m, false, layoutOpts);
     }
   } else if (ctx.type === 'guarddoc') {
     renderGuardDocPreview(m);

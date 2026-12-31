@@ -385,12 +385,14 @@ function renderPaymentSheetPage() {
   let entries = [];
   let activeSheetObj = null;
 
-  // Automatically combine multi-site duties into ONE monthly ledger row per guard (e.g. Site1=5 + Site2=5 + Site3=5 => 15 days)
-  consolidateMultiSitePaymentSheetsForMonth(paySelectedMonth, {
-    forceSyncAttendance: false,
-    createMissingSheets: (paySelectedSite === 'ALL'),
-    saveIfChanged: (paymentDirtyCount === 0)
-  });
+  // Combine multi-site duties cleanly ONLY when not mid-edit (prevents lag & cloud echo during live typing)
+  if (paymentDirtyCount === 0) {
+    consolidateMultiSitePaymentSheetsForMonth(paySelectedMonth, {
+      forceSyncAttendance: false,
+      createMissingSheets: (paySelectedSite === 'ALL'),
+      saveIfChanged: true
+    });
+  }
 
   if (paySelectedSite === 'ALL') {
     const seenPks = new Set();
@@ -544,8 +546,8 @@ function renderPaymentSheetPage() {
           ${c.isSiteWiseRate ? `<div class="no-print text-[8.5px] font-sans font-bold text-emerald-600 dark:text-emerald-400">Site-wise calc</div>` : ''}
         </td>
 
-        <!-- Editable Basic Pay (Reference Base for EPF Calculation; ESIC uses Earned Money) -->
-        <td class="px-2 py-2 text-center">
+        <!-- Editable Basic Pay (Screen Only — Hidden While Printing!) -->
+        <td class="no-print px-2 py-2 text-center">
           <input type="number" min="0" step="any" value="${c.basicPay}" ${rowLocked ? 'disabled' : ''} onchange="updatePaymentRowField('${psId}','${row.pk}','basicPay',this.value)" title="Basic Pay (₹) — EPF Base (ESIC is calculated on Earned Money)"
             class="w-20 px-1.5 py-1.5 rounded-lg bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-400 dark:border-indigo-500/50 text-right font-mono font-bold text-xs text-indigo-900 dark:text-indigo-200 focus:border-indigo-500 focus:outline-none" />
         </td>
@@ -753,13 +755,19 @@ function renderPaymentSheetPage() {
               <i data-lucide="lock" class="w-3.5 h-3.5"></i> ${lockedMonthSheets.length}/${monthSheetsForLock.length} Locked
             </span>
             ${isAdmin ? `<button type="button" onclick="requestAdminUnlock('payment_all','${paySelectedMonth}')" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-gold-400 text-obsidian-950 text-xs font-extrabold inline-flex items-center gap-1.5 shadow"><i data-lucide="lock-open" class="w-3.5 h-3.5"></i> Unlock All</button>` : ''}` : ''}
-          <button onclick="requestPaymentDownload('${paySelectedSite}','${paySelectedMonth}','pdf')" class="px-3 py-2 rounded-xl bg-crimson-600 hover:bg-crimson-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
-            <i data-lucide="file-down" class="w-3.5 h-3.5"></i> PDF
+          <button onclick="requestPaymentDownload('GST_ONLY','${paySelectedMonth}','pdf',{layout:'gst_bank',scope:'GST_ONLY'})" title="All GST Sites Together (Portrait): Rank, Bank A/C & IFSC, Monthly Wages, Rate, Days, EPFO Cut, ESIC Cut, Total Amount & Signature/Remark (No Advance, No UAN, No Basic Pay)" class="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-gold-400 hover:from-gold-400 hover:to-amber-400 text-obsidian-950 text-xs font-extrabold shadow inline-flex items-center gap-1.5 transition">
+            <i data-lucide="building-2" class="w-3.5 h-3.5"></i> GST Bank Sheet
           </button>
-          <button onclick="requestPaymentDownload('${paySelectedSite}','${paySelectedMonth}','jpg')" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
+          <button onclick="requestPaymentDownload('ALL','${paySelectedMonth}','pdf',{layout:'signature_register',scope:'ALL'})" title="All Sites (GST + Non-GST) Salary Distribution Sheet with Guard Signature & Remark columns" class="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow inline-flex items-center gap-1.5 transition">
+            <i data-lucide="pen-line" class="w-3.5 h-3.5"></i> All-Site Sign Sheet
+          </button>
+          <button onclick="requestPaymentDownload('${paySelectedSite}','${paySelectedMonth}','pdf',{layout:'combined_full',scope:'${paySelectedSite}'})" title="Open Payment Sheet Print Studio (Switch Layouts, Scope & Signature/Remark)" class="px-3 py-2 rounded-xl bg-crimson-600 hover:bg-crimson-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
+            <i data-lucide="file-down" class="w-3.5 h-3.5"></i> PDF / Layouts
+          </button>
+          <button onclick="requestPaymentDownload('${paySelectedSite}','${paySelectedMonth}','jpg',{layout:'combined_full',scope:'${paySelectedSite}'})" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
             <i data-lucide="image" class="w-3.5 h-3.5"></i> JPG
           </button>
-          <button onclick="requestPaymentDownload('${paySelectedSite}','${paySelectedMonth}','excel')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
+          <button onclick="requestPaymentDownload('${paySelectedSite}','${paySelectedMonth}','excel',{layout:'combined_full',scope:'${paySelectedSite}'})" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Excel
           </button>
           <button onclick="exportSbiBulkPayoutCSV('${paySelectedSite}','${paySelectedMonth}')" title="Export Bank Bulk Salary CSV for SBI Corporate / YONO Business Saral Upload" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow">
@@ -901,7 +909,7 @@ function renderPaymentSheetPage() {
               <th class="px-2 py-3 text-center">Days</th>
               <th class="px-2 py-3 text-center" title="Monthly Gross Salary (₹)">Gross / Monthly Sal.</th>
               <th class="px-2.5 py-3 text-right" title="Pro-rated Earned Gross Salary (reflected in EPF ECR Gross Wages)">Earned (Gross)</th>
-              <th class="px-2 py-3 text-center text-indigo-700 dark:text-indigo-400" title="EPF Base (ESIC uses Earned Money)">Basic Pay (₹)</th>
+              <th class="no-print px-2 py-3 text-center text-indigo-700 dark:text-indigo-400" title="EPF Base (Screen Only — Never Printed)">Basic Pay (₹)</th>
               <th class="px-2 py-3 text-center" title="Calculated as % of Basic Pay">EPF (Basic)</th>
               <th class="px-2 py-3 text-center text-purple-700 dark:text-purple-400" title="Calculated as 0.75% of Earned Money of that month (rounded up)">ESIC (Earned)</th>
               <th class="px-2.5 py-3">Adv. Balance & Dues</th>
@@ -1437,18 +1445,18 @@ function openGuardPayModal(psId, pk) {
             <tr>
               <td class="border border-slate-300 px-2.5 py-1.5">Monthly Salary Rate</td>
               <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono">₹${(c.effectiveMonthlySalary || Number(row.monthlySalary) || 0).toLocaleString('en-IN')}</td>
-              <td class="border border-slate-300 px-2.5 py-1.5">EPF (on Basic Pay)</td>
+              <td class="border border-slate-300 px-2.5 py-1.5">EPF Deduction</td>
               <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono">₹${c.epfAmt.toLocaleString('en-IN')}</td>
             </tr>
             <tr>
               <td class="border border-slate-300 px-2.5 py-1.5 font-bold">Earned Salary (${row.workDays}/${dim}d)</td>
               <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-bold">₹${c.earned.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-300 px-2.5 py-1.5">ESIC (on Earned Money)</td>
+              <td class="border border-slate-300 px-2.5 py-1.5">ESIC Deduction</td>
               <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono">₹${c.esicAmt.toLocaleString('en-IN')}</td>
             </tr>
             <tr>
-              <td class="border border-slate-300 px-2.5 py-1.5 font-semibold text-indigo-800">Basic Pay (EPF Base)</td>
-              <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-bold text-indigo-800">₹${c.basicPay.toLocaleString('en-IN')}</td>
+              <td class="border border-slate-300 px-2.5 py-1.5 text-slate-500">Daily Wage Rate</td>
+              <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono">₹${Math.round((c.effectiveMonthlySalary || Number(row.monthlySalary) || 0) / Math.max(1, dim)).toLocaleString('en-IN')}/day</td>
               <td class="border border-slate-300 px-2.5 py-1.5 text-red-700 font-semibold">Advance Deduction</td>
               <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono text-red-700 font-bold">₹${c.advanceCut.toLocaleString('en-IN')}</td>
             </tr>
@@ -3360,363 +3368,733 @@ function requestGuardDocDownload(format = 'pdf') {
 }
 
 // -------------------------------------------------------------------------
-// PAYMENT SHEET EXPORTS: STYLED EXCELJS & PRINTABLE PDF (NO PK, WITH EPF/ESIC!)
+// PAYMENT SHEET DYNAMIC COLUMN PRINT & EXPORT STUDIO (PORTRAIT, NO BASIC PAY!)
+// Every optional column (Bank Details, Rate, EPF, ESIC, Advance, Dress,
+// Insurance, Reg. Fee, Other, Signature, Remark) can be ticked ON / OFF
+// across ALL scopes (All Sites, GST Only, Non-GST Only, or any Single Site).
 // -------------------------------------------------------------------------
-function requestPaymentDownload(siteId, month, format) {
-  const titles = { pdf: 'Download Payment Sheet PDF', jpg: 'Download Payment Sheet JPG Image', excel: 'Download Payment Sheet Excel' };
+const PAY_PRINT_TOGGLE_DEFS = [
+  { key: 'bankDetails', label: 'Bank Details' },
+  { key: 'rate',        label: 'Rate/Day' },
+  { key: 'epf',         label: 'EPF' },
+  { key: 'esic',        label: 'ESIC' },
+  { key: 'advance',     label: 'Advance' },
+  { key: 'dress',       label: 'Dress' },
+  { key: 'insurance',   label: 'Insurance' },
+  { key: 'reg',         label: 'Reg. Fee' },
+  { key: 'other',       label: 'Other' },
+  { key: 'signature',   label: 'Signature' },
+  { key: 'remark',      label: 'Remark' }
+];
+
+const PAY_PRINT_PRESET_COLS = {
+  gst_bank: {
+    bankDetails: true,
+    rate: true,
+    epf: true,
+    esic: true,
+    advance: false,
+    dress: false,
+    insurance: false,
+    reg: false,
+    other: false,
+    signature: true,
+    remark: true
+  },
+  combined_full: {
+    bankDetails: false,
+    rate: false,
+    epf: true,
+    esic: true,
+    advance: true,
+    dress: true,
+    insurance: true,
+    reg: false,
+    other: true,
+    signature: true,
+    remark: false
+  },
+  signature_register: {
+    bankDetails: false,
+    rate: false,
+    epf: true,
+    esic: true,
+    advance: true,
+    dress: true,
+    insurance: true,
+    reg: false,
+    other: true,
+    signature: true,
+    remark: true
+  }
+};
+
+function getPresetPaymentCols(layoutKey = 'combined_full') {
+  const base = PAY_PRINT_PRESET_COLS[layoutKey] || PAY_PRINT_PRESET_COLS.combined_full;
+  return { ...base };
+}
+
+let payPrintModalState = {
+  layout: 'combined_full', // 'gst_bank' | 'combined_full' | 'signature_register'
+  scope: 'ALL',            // 'ALL' | 'GST_ONLY' | 'NON_GST_ONLY' | '<siteId>'
+  month: ymString(getTodayDate()),
+  orientation: 'portrait', // 'portrait' (default) | 'landscape'
+  groupBySite: true,
+  cols: getPresetPaymentCols('combined_full')
+};
+
+function isSiteGstEligible(siteOrId, month = '') {
+  const site = typeof siteOrId === 'string'
+    ? (state.sites || []).find(s => s.id === siteOrId)
+    : siteOrId;
+  if (!site) return false;
+  if (String(site.gstin || '').trim()) return true;
+  if (month && (state.invoices || []).some(i => i.siteId === site.id && i.month === month && Boolean(i.gstApplied))) return true;
+  if ((state.invoices || []).some(i => i.siteId === site.id && Boolean(i.gstApplied))) return true;
+  return false;
+}
+
+function getPaymentScopeDisplayLabel(scope, month = '') {
+  if (scope === 'GST_ONLY') return 'ALL GST SITES';
+  if (scope === 'NON_GST_ONLY') return 'NON-GST SITES';
+  if (scope === 'ALL') return 'ALL SITES (GST + NON-GST)';
+  const site = (state.sites || []).find(s => s.id === scope);
+  return site ? `${site.name.toUpperCase()}${site.city ? ' (' + site.city.toUpperCase() + ')' : ''}` : 'ALL SITES';
+}
+
+function getActivePaymentPrintFilename() {
+  const st = payPrintModalState;
+  const layoutTag = st.layout === 'gst_bank' ? 'GST_Bank_Sheet' : (st.layout === 'signature_register' ? 'AllSite_Signature_Sheet' : 'Combined_Payment_Sheet');
+  const scopeTag = st.scope === 'GST_ONLY' ? 'All_GST_Sites' : (st.scope === 'NON_GST_ONLY' ? 'Non_GST_Sites' : (st.scope === 'ALL' ? 'All_Sites' : ((state.sites.find(s => s.id === st.scope)?.name || 'Site').replace(/[^a-zA-Z0-9]/g, '_'))));
+  return `NCSS_${layoutTag}_${scopeTag}_${st.month || paySelectedMonth}`;
+}
+
+function computeDynamicPaymentRowNet(r, cols) {
+  return r.earned
+    - (cols.epf ? r.epfAmt : 0)
+    - (cols.esic ? r.esicAmt : 0)
+    - (cols.advance ? r.advanceCut : 0)
+    - (cols.dress ? r.dressDed : 0)
+    - (cols.insurance ? r.insuranceDed : 0)
+    - (cols.reg ? r.regDed : 0)
+    - (cols.other ? r.otherDed : 0);
+}
+
+function requestPaymentDownload(siteId, month, format, layoutOpts = null) {
+  const titles = { pdf: 'Download / Print Payment Sheet', jpg: 'Download Payment Sheet JPG Image', excel: 'Download Payment Sheet Excel' };
   openDownloadOptionsModal(
     titles[format] || 'Download Payment Sheet',
     'Choose which official stamps to include: <strong>Company Seal</strong>, <strong>CEO Stamp</strong>, <strong>Accountant Stamp</strong>, or <strong>Authorized Signatory</strong>.',
-    { type: 'payment', siteId, month, format }
+    { type: 'payment', siteId, month, format, layoutOpts }
   );
 }
 
-function gatherPaymentExportRows(siteId, month) {
+function gatherPaymentExportRows(scope, month, options = {}) {
+  const isMultiScope = (scope === 'ALL' || scope === 'GST_ONLY' || scope === 'NON_GST_ONLY');
   consolidateMultiSitePaymentSheetsForMonth(month, {
     forceSyncAttendance: false,
-    createMissingSheets: (siteId === 'ALL'),
+    createMissingSheets: isMultiScope,
     saveIfChanged: false
   });
+
+  const allowedIds = getUserAllowedSiteIds();
+  const accSites = getAccessibleSites();
+  const siteOrderMap = new Map(accSites.map((s, idx) => [s.id, idx]));
+
+  let sheetsToRead = [];
+  if (isMultiScope) {
+    sheetsToRead = (state.paymentSheets || []).filter(ps => {
+      if (ps.month !== month || !allowedIds.has(ps.siteId)) return false;
+      const site = (state.sites || []).find(s => s.id === ps.siteId);
+      if (!site) return false;
+      const isGst = isSiteGstEligible(site, month);
+      if (scope === 'GST_ONLY') return isGst;
+      if (scope === 'NON_GST_ONLY') return !isGst;
+      return true;
+    });
+    sheetsToRead.sort((a, b) => (siteOrderMap.get(a.siteId) ?? 999) - (siteOrderMap.get(b.siteId) ?? 999));
+  } else {
+    const single = getOrCreatePaymentSheet(scope, month, true);
+    if (single) sheetsToRead = [single];
+  }
+
   const list = [];
   const seenPks = new Set();
-  const allowedIds = getUserAllowedSiteIds();
-  const sheetsToRead = siteId === 'ALL'
-    ? state.paymentSheets.filter(ps => ps.month === month && allowedIds.has(ps.siteId))
-    : [getOrCreatePaymentSheet(siteId, month, true)].filter(Boolean);
 
   sheetsToRead.forEach(ps => {
-    const site = state.sites.find(s => s.id === ps.siteId);
+    const site = (state.sites || []).find(s => s.id === ps.siteId);
+    const isGst = isSiteGstEligible(site, month);
     const dim = Math.max(1, Number(ps.monthDays) || daysInMonth(month));
-    ps.rows.forEach(row => {
+    (ps.rows || []).forEach(row => {
       if (seenPks.has(row.pk)) return;
       seenPks.add(row.pk);
       const p = getPersonnelByPK(row.pk) || { pk: row.pk, name: 'Unknown', code: '—', rank: 'S/G' };
       const c = computePaymentRowAmounts(row, dim);
       const advInfo = getScheduledAdvanceForMonth(row.pk, month);
+      const monthlyWages = c.effectiveMonthlySalary || Number(row.monthlySalary) || 0;
+      const dailyRate = dim > 0 ? Math.round(monthlyWages / dim) : 0;
+
       list.push({
-        code: p.code, name: p.name, rank: p.rank,
-        siteName: site?.name || '', workDays: row.workDays, monthDays: dim,
-        minWages: Number(row.minWages) || 0, monthlySalary: c.effectiveMonthlySalary || Number(row.monthlySalary) || 0,
-        earned: c.earned, basicPay: c.basicPay, epfAmt: c.epfAmt, esicAmt: c.esicAmt,
-        advBalance: advInfo.scheduledThisMonth, prevDues: advInfo.carryForward,
-        advanceCut: c.advanceCut, dressDed: c.dressDed, insuranceDed: c.insuranceDed,
-        regDed: c.regDed, otherDed: c.otherDed, extraChargesTotal: c.extraChargesTotal,
-        netPayable: c.netPayable, paidStatus: row.paidStatus
+        pk: row.pk,
+        code: p.code || '—',
+        name: p.name || 'Unknown',
+        rank: p.rank || 'S/G',
+        siteId: ps.siteId,
+        siteName: site?.name || '',
+        isGstSite: isGst,
+        bankName: p.bankName || '',
+        bankAc: p.bankAc || '',
+        bankIfsc: (p.bankIfsc || '').toUpperCase(),
+        workDays: Number(row.workDays) || 0,
+        monthDays: dim,
+        monthlySalary: monthlyWages,
+        dailyRate,
+        earned: c.earned,
+        epfAmt: c.epfAmt,
+        esicAmt: c.esicAmt,
+        advBalance: advInfo.scheduledThisMonth,
+        prevDues: advInfo.carryForward,
+        advanceCut: c.advanceCut,
+        dressDed: c.dressDed,
+        insuranceDed: c.insuranceDed,
+        regDed: c.regDed,
+        otherDed: c.otherDed,
+        extraChargesTotal: c.extraChargesTotal,
+        netPayable: c.netPayable,
+        paidStatus: row.paidStatus || 'Pending',
+        paidMode: row.paidMode || ''
       });
     });
   });
+
+  if (options.groupBySite) {
+    list.sort((a, b) => {
+      const sa = siteOrderMap.get(a.siteId) ?? 999;
+      const sb = siteOrderMap.get(b.siteId) ?? 999;
+      if (sa !== sb) return sa - sb;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  }
   return list;
 }
 
-async function exportPaymentSheetExcel(siteId, month, marksArg = false, legacySig = false) {
+function setPaymentModalLayout(newLayout) {
+  payPrintModalState.layout = newLayout;
+  payPrintModalState.cols = getPresetPaymentCols(newLayout);
+  if (newLayout === 'gst_bank') {
+    payPrintModalState.scope = 'GST_ONLY';
+  } else if (newLayout === 'signature_register') {
+    payPrintModalState.scope = 'ALL';
+  } else if (newLayout === 'combined_full') {
+    if (payPrintModalState.scope === 'GST_ONLY') payPrintModalState.scope = 'ALL';
+  }
+  renderPaymentPDFModalContent();
+}
+
+function setPaymentModalScope(newScope) {
+  payPrintModalState.scope = newScope || 'ALL';
+  renderPaymentPDFModalContent();
+}
+
+function setPaymentModalOrientation(orient) {
+  payPrintModalState.orientation = (orient === 'landscape') ? 'landscape' : 'portrait';
+  renderPaymentPDFModalContent();
+}
+
+function togglePaymentModalColumn(colKey, checked) {
+  if (!payPrintModalState.cols) payPrintModalState.cols = getPresetPaymentCols(payPrintModalState.layout);
+  payPrintModalState.cols[colKey] = Boolean(checked);
+  renderPaymentPDFModalContent();
+}
+
+function togglePaymentModalOption(key, checked) {
+  payPrintModalState[key] = Boolean(checked);
+  renderPaymentPDFModalContent();
+}
+
+function exportCurrentPaymentModalExcel() {
+  exportPaymentSheetExcel(
+    payPrintModalState.scope,
+    payPrintModalState.month,
+    lastPaymentModalMarks || false,
+    false,
+    { ...payPrintModalState, cols: { ...(payPrintModalState.cols || getPresetPaymentCols(payPrintModalState.layout)) } }
+  );
+}
+
+function buildDynamicPaymentExcelColumns(cols) {
+  const c = cols || getPresetPaymentCols('combined_full');
+  const colDefs = [
+    { key: 'sr',      header: 'Sr.',          width: 4.5, align: 'center', isNum: false },
+    { key: 'name',    header: 'Guard Name',   width: 22,  align: 'left',   isNum: false },
+    { key: 'rank',    header: 'Rank',         width: 6.5, align: 'center', isNum: false }
+  ];
+  if (c.bankDetails) {
+    colDefs.push(
+      { key: 'bankAc',   header: 'Bank Account No.', width: 18, align: 'center', isNum: false, isText: true },
+      { key: 'bankIfsc', header: 'IFSC Code',        width: 13, align: 'center', isNum: false }
+    );
+  }
+  colDefs.push({ key: 'monthly', header: 'Monthly Wages (₹)', width: 12, align: 'right', isNum: true, sumField: null });
+  if (c.rate) colDefs.push({ key: 'rate', header: 'Rate (₹)', width: 9, align: 'right', isNum: true, sumField: null });
+  colDefs.push(
+    { key: 'days',   header: 'Days',       width: 8.5, align: 'center', isNum: false },
+    { key: 'earned', header: 'Earned (₹)', width: 11,  align: 'right',  isNum: true, sumKey: 'earned' }
+  );
+  if (c.epf)       colDefs.push({ key: 'epf',       header: 'EPF (₹)',       width: 9.5, align: 'right', isNum: true, sumKey: 'epf' });
+  if (c.esic)      colDefs.push({ key: 'esic',      header: 'ESIC (₹)',      width: 9.5, align: 'right', isNum: true, sumKey: 'esic' });
+  if (c.advance)   colDefs.push({ key: 'advance',   header: 'Adv. Cut (₹)',  width: 10,  align: 'right', isNum: true, sumKey: 'advance', isRed: true });
+  if (c.dress)     colDefs.push({ key: 'dress',     header: 'Dress (₹)',     width: 8.5, align: 'right', isNum: true, sumKey: 'dress' });
+  if (c.insurance) colDefs.push({ key: 'insurance', header: 'Insurance (₹)', width: 9.5, align: 'right', isNum: true, sumKey: 'insurance' });
+  if (c.reg)       colDefs.push({ key: 'reg',       header: 'Reg. Fee (₹)',  width: 9.5, align: 'right', isNum: true, sumKey: 'reg' });
+  if (c.other)     colDefs.push({ key: 'other',     header: 'Other (₹)',     width: 9,   align: 'right', isNum: true, sumKey: 'other' });
+  colDefs.push({ key: 'net', header: 'Net Payable (₹)', width: 12.5, align: 'right', isNum: true, sumKey: 'net', isNet: true });
+  if (c.signature) colDefs.push({ key: 'signature', header: 'Guard Signature', width: 18, align: 'center', isNum: false });
+  if (c.remark)    colDefs.push({ key: 'remark',    header: 'Remark',          width: 16, align: 'center', isNum: false });
+  return colDefs;
+}
+
+async function exportPaymentSheetExcel(siteId, month, marksArg = false, legacySig = false, layoutOpts = null) {
   if (__ncssActiveExports.has('pay_excel')) { showToast('Export already running — please wait.', 'info'); return; }
   __ncssActiveExports.add('pay_excel');
   setTimeout(() => __ncssActiveExports.delete('pay_excel'), 3000);
   const m = normalizeMarks(marksArg, legacySig);
   if (!(await ncssEnsureExcelJS())) { showToast('ExcelJS failed to load. Check internet connection.', 'error'); return; }
-  const rows = gatherPaymentExportRows(siteId, month);
-  const site = siteId === 'ALL' ? null : state.sites.find(s => s.id === siteId);
-  const siteLabel = site ? `${site.name.toUpperCase()} (${site.city.toUpperCase()})` : 'ALL SITES CONSOLIDATED';
+
+  const layout = layoutOpts?.layout || (siteId === 'GST_ONLY' ? 'gst_bank' : 'combined_full');
+  const scope = layoutOpts?.scope || siteId || 'ALL';
+  const orientation = layoutOpts?.orientation === 'landscape' ? 'landscape' : 'portrait';
+  const groupBySite = layoutOpts?.groupBySite !== false;
+  const cols = layoutOpts?.cols ? { ...layoutOpts.cols } : getPresetPaymentCols(layout);
+
+  const rows = gatherPaymentExportRows(scope, month, { groupBySite });
+  const isSingleSite = (scope !== 'ALL' && scope !== 'GST_ONLY' && scope !== 'NON_GST_ONLY');
+  const site = isSingleSite ? state.sites.find(s => s.id === scope) : null;
+  const siteLabel = getPaymentScopeDisplayLabel(scope, month);
+  const isGray = Boolean(m.grayscale);
+
+  const colDefs = buildDynamicPaymentExcelColumns(cols);
+  const totalCols = colDefs.length;
 
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Salary Payment Sheet', {
-    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
+  const ws = wb.addWorksheet(layout === 'gst_bank' ? 'GST Payment Sheet' : 'Salary Payment Sheet', {
+    pageSetup: { paperSize: 9, orientation, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0.15, footer: 0.15 } }
   });
 
-  const totalCols = 17;
+  const titleBanner = `SALARY PAYMENT SHEET${!cols.advance ? ' (WITHOUT ADVANCE)' : ''} — ${siteLabel}  |  ${formatMonthLabel(month).toUpperCase()}`;
   ws.mergeCells(1, 1, 1, totalCols);
   ws.mergeCells(2, 1, 2, totalCols);
   ws.mergeCells(3, 1, 3, totalCols);
-  ws.getRow(1).height = 28;
-  ws.getRow(2).height = 18;
-  ws.getRow(3).height = 24;
+  ws.getRow(1).height = 24;
+  ws.getRow(2).height = 16;
+  ws.getRow(3).height = 20;
 
-  const isGray = Boolean(m.grayscale);
   ws.getCell('A1').value = 'NAVJAWAN COMMANDO SECURITY SERVICES PVT. LTD. (OPC)';
-  ws.getCell('A1').font = { name: 'Calibri', size: 15, bold: true, color: { argb: isGray ? 'FF000000' : 'FFF5B82E' } };
+  ws.getCell('A1').font = { name: 'Calibri', size: 14, bold: true, color: { argb: isGray ? 'FF000000' : 'FFF5B82E' } };
   ws.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isGray ? 'FFFFFFFF' : 'FF0B1120' } };
   ws.getCell('A1').alignment = { vertical: 'middle', horizontal: 'center' };
 
   ws.getCell('A2').value = 'CIN: U93000BR2014OPC022665  |  UNDER PSARA BIH/10/7(2)2005  |  DALMIANAGAR, ROHTAS (BIHAR)';
-  ws.getCell('A2').font = { name: 'Calibri', size: 9, color: { argb: isGray ? 'FF334155' : 'FFE2E8F0' } };
+  ws.getCell('A2').font = { name: 'Calibri', size: 8.5, color: { argb: isGray ? 'FF334155' : 'FFE2E8F0' } };
   ws.getCell('A2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isGray ? 'FFFFFFFF' : 'FF0B1120' } };
   ws.getCell('A2').alignment = { vertical: 'middle', horizontal: 'center' };
 
-  ws.getCell('A3').value = `MONTHLY GUARD SALARY, EPF/ESIC & ADVANCE SHEET — ${siteLabel}  |  ${formatMonthLabel(month).toUpperCase()}`;
-  ws.getCell('A3').font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
+  ws.getCell('A3').value = titleBanner;
+  ws.getCell('A3').font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
   ws.getCell('A3').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isGray ? 'FFF1F5F9' : 'FFFEF3C7' } };
   ws.getCell('A3').alignment = { vertical: 'middle', horizontal: 'center' };
 
   try {
     const logoId = wb.addImage({ base64: NCSS_LOGO, extension: 'png' });
-    ws.addImage(logoId, { tl: { col: 0.1, row: 0.1 }, ext: { width: 56, height: 50 } });
+    ws.addImage(logoId, { tl: { col: 0.1, row: 0.1 }, ext: { width: 48, height: 42 } });
   } catch (e) {}
   if (site?.logo && (site.logo.startsWith('data:image/png') || site.logo.startsWith('data:image/jpeg'))) {
     try {
       const ext = site.logo.startsWith('data:image/jpeg') ? 'jpeg' : 'png';
       const sImg = wb.addImage({ base64: site.logo, extension: ext });
-      ws.addImage(sImg, { tl: { col: totalCols - 1.6, row: 0.1 }, ext: { width: 84, height: 46 } });
+      ws.addImage(sImg, { tl: { col: totalCols - 1.5, row: 0.1 }, ext: { width: 72, height: 40 } });
     } catch (e) {}
   }
 
-  const headers = ['Sr.', 'Staff ID', 'Guard / Supervisor Name', 'Rank', 'Work Days', 'Gross / Monthly Sal. (₹)', 'Earned Gross (₹)', 'Basic Pay (₹)', 'EPF (₹)', 'ESIC (₹)', 'Adv/Dues Bal (₹)', 'Adv. Cut (₹)', 'Dress (₹)', 'Insurance (₹)', 'Reg. (₹)', 'Other Chg (₹)', 'Net Payable (₹)'];
-  const hRow = ws.getRow(5);
-  hRow.height = 24;
-  headers.forEach((h, i) => {
+  const hRow = ws.getRow(4);
+  hRow.height = 22;
+  colDefs.forEach((cd, i) => {
     const c = hRow.getCell(i + 1);
-    c.value = h;
+    c.value = cd.header;
     c.font = { bold: true, size: 9, color: { argb: isGray ? 'FF0F172A' : 'FFFFFFFF' } };
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isGray ? 'FFE2E8F0' : 'FF1E293B' } };
-    c.alignment = { vertical: 'middle', horizontal: i === 2 ? 'left' : 'center' };
+    c.alignment = { vertical: 'middle', horizontal: cd.key === 'name' ? 'left' : 'center', wrapText: true };
     c.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'medium' }, right: { style: 'thin' } };
   });
 
-  let totEarned = 0, totBasic = 0, totEpf = 0, totEsic = 0, totCut = 0, totDress = 0, totIns = 0, totReg = 0, totOther = 0, totNet = 0;
+  const totals = { earned: 0, epf: 0, esic: 0, advance: 0, dress: 0, insurance: 0, reg: 0, other: 0, net: 0 };
+
   rows.forEach((r, idx) => {
-    totEarned += r.earned; totBasic += r.basicPay; totEpf += r.epfAmt; totEsic += r.esicAmt; totCut += r.advanceCut;
-    totDress += r.dressDed; totIns += r.insuranceDed; totReg += r.regDed; totOther += r.otherDed;
-    totNet += r.netPayable;
-    const row = ws.getRow(6 + idx);
-    row.height = 20;
-    [idx + 1, r.code, r.name, r.rank, `${r.workDays}/${r.monthDays}`, r.monthlySalary, r.earned, r.basicPay, r.epfAmt, r.esicAmt, r.advBalance + r.prevDues, r.advanceCut, r.dressDed, r.insuranceDed, r.regDed, r.otherDed, r.netPayable]
-      .forEach((v, cIdx) => {
-        const cell = row.getCell(cIdx + 1);
-        cell.value = v;
-        cell.font = { size: 10, bold: (cIdx === 2 || cIdx === 7 || cIdx === 16) };
-        cell.alignment = { vertical: 'middle', horizontal: cIdx === 2 ? 'left' : (cIdx >= 5 ? 'right' : 'center') };
-        cell.border = { top: { style: 'thin', color: { argb: 'FFCBD5E1' } }, left: { style: 'thin', color: { argb: 'FFCBD5E1' } }, bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } }, right: { style: 'thin', color: { argb: 'FFCBD5E1' } } };
-        if (cIdx === 7) cell.font = { size: 10, bold: true, color: { argb: 'FF3730A3' } };
-        if (cIdx === 11 && r.advanceCut > 0) cell.font = { size: 10, bold: true, color: { argb: 'FFB91C1C' } };
-        if (cIdx === 16) cell.font = { size: 10, bold: true, color: { argb: 'FF047857' } };
-      });
+    const rowNet = computeDynamicPaymentRowNet(r, cols);
+    totals.earned += r.earned;
+    totals.epf += r.epfAmt;
+    totals.esic += r.esicAmt;
+    totals.advance += r.advanceCut;
+    totals.dress += r.dressDed;
+    totals.insurance += r.insuranceDed;
+    totals.reg += r.regDed;
+    totals.other += r.otherDed;
+    totals.net += rowNet;
+
+    const valMap = {
+      sr: idx + 1,
+      name: r.name,
+      rank: r.rank,
+      bankAc: r.bankAc ? String(r.bankAc) : '—',
+      bankIfsc: r.bankIfsc || '—',
+      monthly: r.monthlySalary,
+      rate: r.dailyRate,
+      days: `${r.workDays}/${r.monthDays}`,
+      earned: r.earned,
+      epf: r.epfAmt,
+      esic: r.esicAmt,
+      advance: r.advanceCut,
+      dress: r.dressDed,
+      insurance: r.insuranceDed,
+      reg: r.regDed,
+      other: r.otherDed,
+      net: rowNet,
+      signature: '',
+      remark: ''
+    };
+
+    const row = ws.getRow(5 + idx);
+    row.height = (cols.signature || cols.remark) ? 23 : 18;
+    colDefs.forEach((cd, cIdx) => {
+      const cell = row.getCell(cIdx + 1);
+      cell.value = valMap[cd.key];
+      cell.font = { size: cd.key === 'name' ? 11 : 9.5, bold: (cd.key === 'name' || cd.isNet || cd.key === 'earned') };
+      cell.alignment = { vertical: 'middle', horizontal: cd.align };
+      cell.border = { top: { style: 'thin', color: { argb: 'FFCBD5E1' } }, left: { style: 'thin', color: { argb: 'FFCBD5E1' } }, bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } }, right: { style: 'thin', color: { argb: 'FFCBD5E1' } } };
+      if (cd.isText) cell.numFmt = '@';
+      if (cd.isRed && r.advanceCut > 0) cell.font = { size: 9.5, bold: true, color: { argb: 'FFB91C1C' } };
+      if (cd.isNet) cell.font = { size: 10, bold: true, color: { argb: 'FF047857' } };
+    });
   });
 
-  const sumRowNum = 6 + rows.length;
+  const sumRowNum = 5 + rows.length;
   const sumRow = ws.getRow(sumRowNum);
-  sumRow.height = 24;
-  ws.mergeCells(sumRowNum, 1, sumRowNum, 6);
-  sumRow.getCell(1).value = `TOTAL (${rows.length} PERSONNEL)`;
-  sumRow.getCell(1).font = { bold: true, size: 10 };
-  sumRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'right' };
-  sumRow.getCell(7).value = totEarned;
-  sumRow.getCell(8).value = totBasic;
-  sumRow.getCell(9).value = totEpf;
-  sumRow.getCell(10).value = totEsic;
-  sumRow.getCell(11).value = '';
-  sumRow.getCell(12).value = totCut;
-  sumRow.getCell(13).value = totDress;
-  sumRow.getCell(14).value = totIns;
-  sumRow.getCell(15).value = totReg;
-  sumRow.getCell(16).value = totOther;
-  sumRow.getCell(17).value = totNet;
-  for (let c = 1; c <= totalCols; c++) {
-    const cell = sumRow.getCell(c);
+  sumRow.height = 22;
+  const firstSumIdx = colDefs.findIndex(cd => cd.key === 'earned');
+  if (firstSumIdx > 0) {
+    ws.mergeCells(sumRowNum, 1, sumRowNum, firstSumIdx);
+    sumRow.getCell(1).value = `TOTAL (${rows.length} STAFF)`;
+    sumRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'right' };
+  }
+  colDefs.forEach((cd, i) => {
+    const cell = sumRow.getCell(i + 1);
+    if (cd.sumKey) {
+      cell.value = totals[cd.sumKey];
+      cell.alignment = { vertical: 'middle', horizontal: 'right' };
+    }
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isGray ? 'FFE2E8F0' : 'FFFEF3C7' } };
     cell.border = { top: { style: 'medium' }, left: { style: 'thin' }, bottom: { style: 'medium' }, right: { style: 'thin' } };
-    if (c >= 7) { cell.font = { bold: true, size: 10 }; cell.alignment = { vertical: 'middle', horizontal: 'right' }; }
-  }
+    cell.font = { bold: true, size: 9.5, color: cd.isNet ? { argb: 'FF047857' } : (cd.isRed ? { argb: 'FFB91C1C' } : { argb: 'FF0F172A' }) };
+  });
 
   if (m.stamp) {
     try {
       const stId = wb.addImage({ base64: NCSS_STAMP, extension: 'png' });
-      ws.addImage(stId, { tl: { col: totalCols - 6.6, row: sumRowNum + 0.6 }, ext: { width: 82, height: 74 } });
+      ws.addImage(stId, { tl: { col: Math.max(0, totalCols - 6.2), row: sumRowNum + 0.5 }, ext: { width: 76, height: 68 } });
     } catch (e) {}
   }
   if (m.accountant) {
     try {
       const acId = wb.addImage({ base64: NCSS_ACCOUNTANT_STAMP, extension: 'png' });
-      ws.addImage(acId, { tl: { col: totalCols - 4.4, row: sumRowNum + 0.6 }, ext: { width: 96, height: 65 } });
+      ws.addImage(acId, { tl: { col: Math.max(0, totalCols - 4.1), row: sumRowNum + 0.5 }, ext: { width: 88, height: 58 } });
     } catch (e) {}
   }
   if (m.ceo) {
     try {
       const ceId = wb.addImage({ base64: NCSS_CEO_STAMP, extension: 'png' });
-      ws.addImage(ceId, { tl: { col: totalCols - 2.2, row: sumRowNum + 0.6 }, ext: { width: 120, height: 60 } });
+      ws.addImage(ceId, { tl: { col: Math.max(0, totalCols - 2.1), row: sumRowNum + 0.5 }, ext: { width: 110, height: 54 } });
     } catch (e) {}
   } else if (m.signature) {
     try {
       const sgId = wb.addImage({ base64: NCSS_SIGNATURE, extension: 'png' });
-      ws.addImage(sgId, { tl: { col: totalCols - 2.2, row: sumRowNum + 0.7 }, ext: { width: 112, height: 68 } });
+      ws.addImage(sgId, { tl: { col: Math.max(0, totalCols - 2.1), row: sumRowNum + 0.5 }, ext: { width: 102, height: 62 } });
     } catch (e) {}
   }
-  if (m.blankAccountant || m.blankCeo || m.blankSignature) {
-    const paySigRow = sumRowNum + 5;
-    ws.getRow(paySigRow).height = 20;
-    if (m.blankAccountant) {
-      try { ws.mergeCells(paySigRow, totalCols - 7, paySigRow, totalCols - 5); } catch (e) {}
-      for (let c = totalCols - 7; c <= totalCols - 5; c++) ws.getCell(paySigRow, c).border = { top: { style: 'thin', color: { argb: 'FF334155' } } };
-      ws.getCell(paySigRow, totalCols - 7).value = 'ACCOUNTANT';
-      ws.getCell(paySigRow, totalCols - 7).font = { name: 'Calibri', size: 10, bold: true };
-      ws.getCell(paySigRow, totalCols - 7).alignment = { vertical: 'middle', horizontal: 'center' };
-    }
-    if (m.blankCeo) {
-      try { ws.mergeCells(paySigRow, totalCols - 4, paySigRow, totalCols - 2); } catch (e) {}
-      for (let c = totalCols - 4; c <= totalCols - 2; c++) ws.getCell(paySigRow, c).border = { top: { style: 'thin', color: { argb: 'FF334155' } } };
-      ws.getCell(paySigRow, totalCols - 4).value = 'CHIEF EXECUTIVE OFFICER';
-      ws.getCell(paySigRow, totalCols - 4).font = { name: 'Calibri', size: 10, bold: true };
-      ws.getCell(paySigRow, totalCols - 4).alignment = { vertical: 'middle', horizontal: 'center' };
-    }
-    if (m.blankSignature) {
-      try { ws.mergeCells(paySigRow, totalCols - 1, paySigRow, totalCols); } catch (e) {}
-      for (let c = totalCols - 1; c <= totalCols; c++) ws.getCell(paySigRow, c).border = { top: { style: 'thin', color: { argb: 'FF334155' } } };
-      ws.getCell(paySigRow, totalCols - 1).value = 'AUTHORISED SIGNATORY';
-      ws.getCell(paySigRow, totalCols - 1).font = { name: 'Calibri', size: 10, bold: true };
-      ws.getCell(paySigRow, totalCols - 1).alignment = { vertical: 'middle', horizontal: 'center' };
-    }
-  }
 
-  [5, 12, 24, 7, 10, 13, 12, 12, 9, 9, 12, 11, 10, 11, 10, 11, 14].forEach((w, i) => ws.getColumn(i + 1).width = w);
+  colDefs.forEach((cd, i) => ws.getColumn(i + 1).width = cd.width);
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  if (ncssDownloadBlobOnce(blob, `NCSS_${site ? site.name.replace(/[^a-zA-Z0-9]/g,'_') : 'All_Sites'}_${month}_Payment_Sheet${(m.stamp || m.ceo || m.accountant) ? '_Stamped' : ''}.xlsx`)) {
-    showToast(`Payment Sheet Excel downloaded ${describeMarkChoice(m)}!`, 'success');
+  const lTag = layout === 'gst_bank' ? 'GST_Sheet' : (layout === 'signature_register' ? 'Signature_Sheet' : 'Payment_Sheet');
+  if (ncssDownloadBlobOnce(blob, `NCSS_${lTag}_${month}${(m.stamp || m.ceo || m.accountant) ? '_Stamped' : ''}.xlsx`)) {
+    showToast(`Payment Sheet Excel downloaded (${orientation.toUpperCase()} • Selected Columns)!`, 'success');
   }
 }
 
-function openPaymentPDFModal(siteId, month, marksArg = false, legacySig = false, autoJpg = false) {
+function openPaymentPDFModal(siteId, month, marksArg = false, legacySig = false, autoJpg = false, layoutOpts = null) {
   const m = normalizeMarks(marksArg, legacySig);
   lastPaymentModalMarks = m;
+
+  const initLayout = layoutOpts?.layout || (siteId === 'GST_ONLY' ? 'gst_bank' : 'combined_full');
+  const initCols = layoutOpts?.cols ? { ...layoutOpts.cols } : getPresetPaymentCols(initLayout);
+
+  payPrintModalState = {
+    layout: initLayout,
+    scope: layoutOpts?.scope || siteId || 'ALL',
+    month: month || paySelectedMonth,
+    orientation: layoutOpts?.orientation || 'portrait',
+    groupBySite: layoutOpts?.groupBySite !== false,
+    cols: initCols
+  };
+
+  renderPaymentPDFModalContent();
+  openModal('modal-payment-pdf');
+
+  if (autoJpg) {
+    setTimeout(() => {
+      const el = document.querySelector('#payment-print-area > div') || document.getElementById('payment-print-area');
+      const isLand = payPrintModalState.orientation === 'landscape';
+      downloadElementAsJPG(el, getActivePaymentPrintFilename(), { expandWidth: true, minWidth: isLand ? 1140 : 800, grayscale: Boolean(m.grayscale) });
+    }, 220);
+  }
+}
+
+function renderPaymentPDFModalContent() {
+  const st = payPrintModalState;
+  if (!st.cols) st.cols = getPresetPaymentCols(st.layout);
+  const cols = st.cols;
+  const m = lastPaymentModalMarks || normalizeMarks(false, false);
   const isGray = Boolean(m.grayscale);
-  const rows = gatherPaymentExportRows(siteId, month);
-  const site = siteId === 'ALL' ? null : state.sites.find(s => s.id === siteId);
-  let totEarned = 0, totBasic = 0, totEpf = 0, totEsic = 0, totCut = 0, totDress = 0, totIns = 0, totReg = 0, totOther = 0, totNet = 0;
+  const isPortrait = st.orientation !== 'landscape';
+  const accSites = getAccessibleSites();
+  const gstSitesCnt = accSites.filter(s => isSiteGstEligible(s, st.month)).length;
+  const nonGstSitesCnt = accSites.length - gstSitesCnt;
 
-  const bodyRows = rows.map((r, i) => {
-    totEarned += r.earned; totBasic += r.basicPay; totEpf += r.epfAmt; totEsic += r.esicAmt; totCut += r.advanceCut;
-    totDress += r.dressDed; totIns += r.insuranceDed; totReg += r.regDed; totOther += r.otherDed;
-    totNet += r.netPayable;
-    return `
-      <tr>
-        <td class="border border-slate-400 px-1 py-1.5 text-center text-[9px]">${i + 1}</td>
-        <td class="border border-slate-400 px-1.5 py-1.5 text-[9px]"><strong>${r.name}</strong> <span class="text-slate-500">(${r.code})</span></td>
-        <td class="border border-slate-400 px-1 py-1.5 text-center text-[9px] font-bold">${r.rank}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-center font-mono text-[9px]">${r.workDays}/${r.monthDays}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9px]">₹${r.monthlySalary.toLocaleString('en-IN')}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9px] font-bold">₹${r.earned.toLocaleString('en-IN')}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9px] font-bold text-indigo-800">₹${r.basicPay.toLocaleString('en-IN')}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9px]">${r.epfAmt ? '₹' + r.epfAmt.toLocaleString('en-IN') : '—'}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9.5px]">${r.esicAmt ? '₹' + r.esicAmt.toLocaleString('en-IN') : '—'}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9.5px] font-bold text-red-700">${r.advanceCut ? '- ₹' + r.advanceCut.toLocaleString('en-IN') : '—'}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9.5px]">${r.dressDed ? '₹' + r.dressDed.toLocaleString('en-IN') : '—'}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9.5px]">${r.insuranceDed ? '₹' + r.insuranceDed.toLocaleString('en-IN') : '—'}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9.5px]">${r.regDed ? '₹' + r.regDed.toLocaleString('en-IN') : '—'}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9.5px]">${r.otherDed ? '₹' + r.otherDed.toLocaleString('en-IN') : '—'}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-right font-mono text-[9.5px] font-extrabold text-emerald-700">₹${r.netPayable.toLocaleString('en-IN')}</td>
-        <td class="border border-slate-400 px-1 py-1.5 text-center text-[9.5px]">${r.paidStatus}</td>
-      </tr>`;
-  }).join('');
+  // 1. Render Live Presets + Scope + Orientation + Full Dynamic Column Checkboxes (no-print)
+  const tb = document.getElementById('payment-pdf-toolbar');
+  if (tb) {
+    const colChecksHtml = PAY_PRINT_TOGGLE_DEFS.map(def => {
+      const on = Boolean(cols[def.key]);
+      return `
+        <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer text-[11px] font-bold transition select-none ${
+          on
+            ? 'bg-amber-100 border-amber-500 text-amber-950 shadow-xs'
+            : 'bg-white border-slate-300 text-slate-500 hover:border-slate-400'
+        }">
+          <input type="checkbox" ${on ? 'checked' : ''} onchange="togglePaymentModalColumn('${def.key}', this.checked)" class="w-3.5 h-3.5 accent-amber-600 cursor-pointer" />
+          <span>${def.label}</span>
+        </label>`;
+    }).join('');
 
-  document.getElementById('payment-print-area').innerHTML = `
-    <div class="border-2 border-slate-900 rounded-xl overflow-hidden bg-white text-slate-900 ${isGray ? 'ncss-grayscale-mode' : ''}">
-      <div class="${isGray ? 'bg-white text-slate-950 border-b-2 border-slate-900' : 'bg-[#0B1120] text-white border-b-[3px] border-[#D4AF37]'} px-5 py-4 flex items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <img src="${NCSS_LOGO}" alt="NCSS" class="w-14 h-14 bg-white rounded-full p-1 object-contain shrink-0 ${isGray ? 'border border-slate-400 grayscale' : ''}" />
-          <div>
-            <h2 class="font-display text-xl font-bold uppercase ${isGray ? 'text-slate-950' : 'text-[#F5B82E]'} whitespace-nowrap leading-tight">NAVJAWAN COMMANDO SECURITY SERVICES PVT. LTD.</h2>
-            <p class="text-[10px] ${isGray ? 'text-slate-700 font-semibold' : 'text-slate-200'}">COMMAND OFFICE: KALIKA MARKET, RATTUBIGHA CHOWK, DALMIANAGAR, ROHTAS (BIHAR) - 821305</p>
-            <p class="text-[10px] font-mono ${isGray ? 'text-slate-600 font-semibold' : 'text-slate-300'}">CIN: U93000BR2014OPC022665 &bull; UNDER PSARA BIH/10/7(2)2005</p>
+    tb.innerHTML = `
+      <div class="space-y-2.5">
+        <!-- Row 1: Quick Presets + Sites Scope + Portrait/Landscape -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mr-0.5">Quick Preset:</span>
+            <button type="button" onclick="setPaymentModalLayout('gst_bank')" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition ${st.layout==='gst_bank' ? 'bg-amber-500 text-obsidian-950 border-amber-600 shadow' : 'bg-white text-slate-700 border-slate-300 hover:border-amber-400'}">
+              1. GST Bank Sheet
+            </button>
+            <button type="button" onclick="setPaymentModalLayout('combined_full')" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition ${st.layout==='combined_full' ? 'bg-blue-600 text-white border-blue-700 shadow' : 'bg-white text-slate-700 border-slate-300 hover:border-blue-400'}">
+              2. Combined / Non-GST
+            </button>
+            <button type="button" onclick="setPaymentModalLayout('signature_register')" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition ${st.layout==='signature_register' ? 'bg-purple-600 text-white border-purple-700 shadow' : 'bg-white text-slate-700 border-slate-300 hover:border-purple-400'}">
+              3. All-Site Sign &amp; Remark
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-extrabold uppercase text-slate-500">Sites:</span>
+              <select onchange="setPaymentModalScope(this.value)" class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-900 focus:border-amber-500 focus:outline-none">
+                <option value="ALL" ${st.scope==='ALL'?'selected':''}>All Sites — GST + Non-GST (${accSites.length})</option>
+                <option value="GST_ONLY" ${st.scope==='GST_ONLY'?'selected':''}>All GST Sites Only (${gstSitesCnt})</option>
+                <option value="NON_GST_ONLY" ${st.scope==='NON_GST_ONLY'?'selected':''}>Non-GST Sites Only (${nonGstSitesCnt})</option>
+                ${accSites.map(s => `<option value="${s.id}" ${st.scope===s.id?'selected':''}>${escapeHtml(s.name)} (${isSiteGstEligible(s, st.month) ? 'GST' : 'Non-GST'})</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="inline-flex rounded-xl bg-white p-0.5 border border-slate-300 text-[11px] font-bold">
+              <button type="button" onclick="setPaymentModalOrientation('portrait')" class="px-2.5 py-1 rounded-lg transition ${isPortrait ? 'bg-slate-900 text-gold-400' : 'text-slate-600'}">Portrait</button>
+              <button type="button" onclick="setPaymentModalOrientation('landscape')" class="px-2.5 py-1 rounded-lg transition ${!isPortrait ? 'bg-slate-900 text-gold-400' : 'text-slate-600'}">Landscape</button>
+            </div>
           </div>
         </div>
-        ${site?.logo ? `<div class="bg-white p-1.5 rounded-lg shrink-0 ${isGray ? 'border border-slate-300' : ''}"><img src="${site.logo}" alt="${site.name}" class="h-11 w-auto object-contain ${isGray ? 'grayscale' : ''}" /></div>` : ''}
+
+        <!-- Row 2: Dynamic Column Checkboxes (Works across GST, Non-GST, All Sites & Single Site!) -->
+        <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 mr-1">Columns (Tick = Show):</span>
+          ${colChecksHtml}
+        </div>
+      </div>`;
+  }
+
+  // 2. Gather Scoped Rows
+  const rows = gatherPaymentExportRows(st.scope, st.month, { groupBySite: st.groupBySite });
+  const isSingleSite = (st.scope !== 'ALL' && st.scope !== 'GST_ONLY' && st.scope !== 'NON_GST_ONLY');
+  const site = isSingleSite ? state.sites.find(s => s.id === st.scope) : null;
+  const scopeTitle = getPaymentScopeDisplayLabel(st.scope, st.month);
+
+  const totals = { earned: 0, epf: 0, esic: 0, advance: 0, dress: 0, insurance: 0, reg: 0, other: 0, net: 0 };
+  const rowCellPy = (st.layout === 'signature_register') ? 'py-1.5' : 'py-1';
+  const sigBoxH = (st.layout === 'signature_register') ? 'h-8' : 'h-7';
+
+  // 3. Build Single Unified Dynamic Table (ZERO Basic Pay, ZERO UAN, ZERO Site Name under Guard Name!)
+  const thCls = isGray ? 'bg-slate-200 text-slate-950' : 'bg-slate-800 text-white';
+  const preEarnedColsCount = 5 + (cols.bankDetails ? 1 : 0) + (cols.rate ? 1 : 0);
+  const totalColCount = preEarnedColsCount + 2
+    + (cols.epf ? 1 : 0) + (cols.esic ? 1 : 0) + (cols.advance ? 1 : 0)
+    + (cols.dress ? 1 : 0) + (cols.insurance ? 1 : 0) + (cols.reg ? 1 : 0) + (cols.other ? 1 : 0)
+    + (cols.signature ? 1 : 0) + (cols.remark ? 1 : 0);
+
+  const theadHtml = `
+    <thead class="${thCls} text-[8.5px]">
+      <tr>
+        <th class="border border-slate-700 px-1 py-1">Sr</th>
+        <th class="border border-slate-700 px-1.5 py-1 text-left">Guard Name</th>
+        <th class="border border-slate-700 px-1 py-1">Rank</th>
+        ${cols.bankDetails ? `<th class="border border-slate-700 px-1 py-1 text-left">Bank A/C &amp; IFSC</th>` : ''}
+        <th class="border border-slate-700 px-1 py-1 text-right">Monthly</th>
+        ${cols.rate ? `<th class="border border-slate-700 px-1 py-1 text-right">Rate</th>` : ''}
+        <th class="border border-slate-700 px-1 py-1">Days</th>
+        <th class="border border-slate-700 px-1 py-1 text-right">Earned</th>
+        ${cols.epf ? `<th class="border border-slate-700 px-1 py-1 text-right">EPF</th>` : ''}
+        ${cols.esic ? `<th class="border border-slate-700 px-1 py-1 text-right">ESIC</th>` : ''}
+        ${cols.advance ? `<th class="border border-slate-700 px-1 py-1 text-right">Adv.</th>` : ''}
+        ${cols.dress ? `<th class="border border-slate-700 px-1 py-1 text-right">Dress</th>` : ''}
+        ${cols.insurance ? `<th class="border border-slate-700 px-1 py-1 text-right">Ins.</th>` : ''}
+        ${cols.reg ? `<th class="border border-slate-700 px-1 py-1 text-right">Reg.</th>` : ''}
+        ${cols.other ? `<th class="border border-slate-700 px-1 py-1 text-right">Other</th>` : ''}
+        <th class="border border-slate-700 px-1 py-1 text-right">Net Pay</th>
+        ${cols.signature ? `<th class="border border-slate-700 px-1 py-1 text-center w-20">Signature</th>` : ''}
+        ${cols.remark ? `<th class="border border-slate-700 px-1 py-1 text-center w-16">Remark</th>` : ''}
+      </tr>
+    </thead>`;
+
+  const tbodyHtml = rows.length ? rows.map((r, i) => {
+    const rowNet = computeDynamicPaymentRowNet(r, cols);
+    totals.earned += r.earned;
+    totals.epf += r.epfAmt;
+    totals.esic += r.esicAmt;
+    totals.advance += r.advanceCut;
+    totals.dress += r.dressDed;
+    totals.insurance += r.insuranceDed;
+    totals.reg += r.regDed;
+    totals.other += r.otherDed;
+    totals.net += rowNet;
+
+    return `
+      <tr>
+        <td class="border border-slate-400 px-1 ${rowCellPy} text-center text-[9px]">${i + 1}</td>
+        <td class="border border-slate-400 px-1.5 ${rowCellPy} text-[11px] font-bold text-slate-950 leading-tight">${escapeHtml(r.name)}</td>
+        <td class="border border-slate-400 px-1 ${rowCellPy} text-center text-[8.5px] font-bold">${escapeHtml(r.rank)}</td>
+        ${cols.bankDetails ? `
+          <td class="border border-slate-400 px-1 ${rowCellPy} text-[8px] font-mono leading-tight whitespace-nowrap">
+            <div class="font-bold text-slate-900">${r.bankAc ? escapeHtml(r.bankAc) : '—'}</div>
+            <div class="text-slate-600">${r.bankIfsc ? escapeHtml(r.bankIfsc) : '—'}</div>
+          </td>` : ''}
+        <td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[8.5px] whitespace-nowrap">₹${r.monthlySalary.toLocaleString('en-IN')}</td>
+        ${cols.rate ? `<td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[8.5px] whitespace-nowrap">₹${r.dailyRate.toLocaleString('en-IN')}</td>` : ''}
+        <td class="border border-slate-400 px-1 ${rowCellPy} text-center font-mono text-[8.5px] font-bold whitespace-nowrap">${r.workDays}/${r.monthDays}</td>
+        <td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[9px] font-bold whitespace-nowrap">₹${r.earned.toLocaleString('en-IN')}</td>
+        ${cols.epf ? `<td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[8.5px] whitespace-nowrap">${r.epfAmt ? '₹' + r.epfAmt.toLocaleString('en-IN') : '—'}</td>` : ''}
+        ${cols.esic ? `<td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[8.5px] whitespace-nowrap">${r.esicAmt ? '₹' + r.esicAmt.toLocaleString('en-IN') : '—'}</td>` : ''}
+        ${cols.advance ? `<td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[8.5px] font-bold text-red-700 whitespace-nowrap">${r.advanceCut ? '-₹' + r.advanceCut.toLocaleString('en-IN') : '—'}</td>` : ''}
+        ${cols.dress ? `<td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[8.5px] whitespace-nowrap">${r.dressDed ? '₹' + r.dressDed.toLocaleString('en-IN') : '—'}</td>` : ''}
+        ${cols.insurance ? `<td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[8.5px] whitespace-nowrap">${r.insuranceDed ? '₹' + r.insuranceDed.toLocaleString('en-IN') : '—'}</td>` : ''}
+        ${cols.reg ? `<td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[8.5px] whitespace-nowrap">${r.regDed ? '₹' + r.regDed.toLocaleString('en-IN') : '—'}</td>` : ''}
+        ${cols.other ? `<td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[8.5px] whitespace-nowrap">${r.otherDed ? '₹' + r.otherDed.toLocaleString('en-IN') : '—'}</td>` : ''}
+        <td class="border border-slate-400 px-1 ${rowCellPy} text-right font-mono text-[9.5px] font-extrabold text-emerald-700 whitespace-nowrap">₹${rowNet.toLocaleString('en-IN')}</td>
+        ${cols.signature ? `<td class="border border-slate-400 px-1 ${rowCellPy} ${sigBoxH}"></td>` : ''}
+        ${cols.remark ? `<td class="border border-slate-400 px-1 ${rowCellPy} ${sigBoxH}"></td>` : ''}
+      </tr>`;
+  }).join('') : `<tr><td colspan="${totalColCount}" class="border border-slate-400 p-4 text-center text-xs text-slate-500">No guards found for ${scopeTitle} in ${formatMonthLabel(st.month)}.</td></tr>`;
+
+  const tfootHtml = `
+    <tfoot>
+      <tr class="bg-amber-50 font-bold text-[9px]">
+        <td colspan="${preEarnedColsCount}" class="border border-slate-700 px-1.5 py-1.5 text-right">TOTAL (${rows.length} STAFF)</td>
+        <td class="border border-slate-700 px-1 py-1.5 text-right font-mono whitespace-nowrap">₹${totals.earned.toLocaleString('en-IN')}</td>
+        ${cols.epf ? `<td class="border border-slate-700 px-1 py-1.5 text-right font-mono whitespace-nowrap">₹${totals.epf.toLocaleString('en-IN')}</td>` : ''}
+        ${cols.esic ? `<td class="border border-slate-700 px-1 py-1.5 text-right font-mono whitespace-nowrap">₹${totals.esic.toLocaleString('en-IN')}</td>` : ''}
+        ${cols.advance ? `<td class="border border-slate-700 px-1 py-1.5 text-right font-mono text-red-700 whitespace-nowrap">-₹${totals.advance.toLocaleString('en-IN')}</td>` : ''}
+        ${cols.dress ? `<td class="border border-slate-700 px-1 py-1.5 text-right font-mono whitespace-nowrap">₹${totals.dress.toLocaleString('en-IN')}</td>` : ''}
+        ${cols.insurance ? `<td class="border border-slate-700 px-1 py-1.5 text-right font-mono whitespace-nowrap">₹${totals.insurance.toLocaleString('en-IN')}</td>` : ''}
+        ${cols.reg ? `<td class="border border-slate-700 px-1 py-1.5 text-right font-mono whitespace-nowrap">₹${totals.reg.toLocaleString('en-IN')}</td>` : ''}
+        ${cols.other ? `<td class="border border-slate-700 px-1 py-1.5 text-right font-mono whitespace-nowrap">₹${totals.other.toLocaleString('en-IN')}</td>` : ''}
+        <td class="border border-slate-700 px-1 py-1.5 text-right font-mono font-extrabold text-emerald-700 whitespace-nowrap">₹${totals.net.toLocaleString('en-IN')}</td>
+        ${cols.signature ? `<td class="border border-slate-700 px-1 py-1.5"></td>` : ''}
+        ${cols.remark ? `<td class="border border-slate-700 px-1 py-1.5"></td>` : ''}
+      </tr>
+    </tfoot>`;
+
+  const sheetSubtitle = `SALARY PAYMENT SHEET${!cols.advance ? ' (NO ADVANCE)' : ''}: ${scopeTitle}`;
+
+  document.getElementById('payment-print-area').innerHTML = `
+    <div class="${isPortrait ? 'max-w-[794px]' : 'max-w-[1120px]'} mx-auto border-2 border-slate-900 rounded-lg overflow-hidden bg-white text-slate-900 ${isGray ? 'ncss-grayscale-mode' : ''}">
+      <div class="${isGray ? 'bg-white text-slate-950 border-b-2 border-slate-900' : 'bg-[#0B1120] text-white border-b-2 border-[#D4AF37]'} px-3 py-2 flex items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img src="${NCSS_LOGO}" alt="NCSS" class="w-11 h-11 bg-white rounded-full p-0.5 object-contain shrink-0 ${isGray ? 'border border-slate-400 grayscale' : ''}" />
+          <div class="min-w-0">
+            <h2 class="font-display text-lg font-bold uppercase ${isGray ? 'text-slate-950' : 'text-[#F5B82E]'} leading-tight">NAVJAWAN COMMANDO SECURITY SERVICES PVT. LTD.</h2>
+            <p class="text-[9px] ${isGray ? 'text-slate-700 font-semibold' : 'text-slate-200'} leading-tight">KALIKA MARKET, RATTUBIGHA CHOWK, DALMIANAGAR, ROHTAS (BIHAR) - 821305</p>
+            <p class="text-[8.5px] font-mono ${isGray ? 'text-slate-600 font-semibold' : 'text-slate-300'} leading-tight">CIN: U93000BR2014OPC022665 &bull; PSARA BIH/10/7(2)2005</p>
+          </div>
+        </div>
+        ${site?.logo ? `<div class="bg-white p-1 rounded shrink-0 ${isGray ? 'border border-slate-300' : ''}"><img src="${site.logo}" alt="${escapeHtml(site.name)}" class="h-9 w-auto object-contain ${isGray ? 'grayscale' : ''}" /></div>` : ''}
       </div>
-      <div class="${isGray ? 'bg-slate-100 text-slate-950' : 'bg-amber-100'} border-b-2 border-slate-900 px-5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-        <div>SALARY PAYMENT, EPF/ESIC & ADVANCE SHEET: ${site ? site.name.toUpperCase() : 'ALL SITES CONSOLIDATED'}</div>
-        <div>MONTH: ${formatMonthLabel(month).toUpperCase()}</div>
+      <div class="${isGray ? 'bg-slate-100 text-slate-950' : 'bg-amber-100'} border-b border-slate-900 px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-bold">
+        <div>${escapeHtml(sheetSubtitle)}</div>
+        <div>MONTH: ${formatMonthLabel(st.month).toUpperCase()} &bull; STAFF: ${rows.length}</div>
       </div>
-      <div class="p-3 overflow-x-auto">
+      <div class="p-1.5 overflow-x-auto">
         <table class="w-full border-collapse">
-          <thead class="${isGray ? 'bg-slate-200 text-slate-950' : 'bg-slate-800 text-white'} text-[9.5px]">
-            <tr>
-              <th class="border border-slate-700 px-1.5 py-1.5">Sr</th>
-              <th class="border border-slate-700 px-2 py-1.5 text-left">Guard / Supervisor</th>
-              <th class="border border-slate-700 px-1.5 py-1.5">Rank</th>
-              <th class="border border-slate-700 px-1.5 py-1.5">Days</th>
-              <th class="border border-slate-700 px-1.5 py-1.5 text-right">Gross Sal.</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right">Earned (Gross)</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right text-amber-200">Basic Pay</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right">EPF</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right">ESIC</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right">Adv. Cut</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right">Dress</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right">Insurance</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right">Reg.</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right">Other</th>
-              <th class="border border-slate-700 px-1 py-1.5 text-right">Net Payable</th>
-              <th class="border border-slate-700 px-1 py-1.5">Status</th>
-            </tr>
-          </thead>
-          <tbody>${bodyRows}</tbody>
-          <tfoot>
-            <tr class="bg-amber-50 font-bold text-[9.5px]">
-              <td colspan="5" class="border border-slate-700 px-2 py-2 text-right">TOTAL (${rows.length} STAFF)</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono">₹${totEarned.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono text-indigo-800">₹${totBasic.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono">₹${totEpf.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono">₹${totEsic.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono text-red-700">- ₹${totCut.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono">₹${totDress.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono">₹${totIns.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono">₹${totReg.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono">₹${totOther.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2 text-right font-mono font-extrabold text-emerald-700">₹${totNet.toLocaleString('en-IN')}</td>
-              <td class="border border-slate-700 px-1 py-2"></td>
-            </tr>
-          </tfoot>
+          ${theadHtml}
+          <tbody>${tbodyHtml}</tbody>
+          ${tfootHtml}
         </table>
       </div>
-      <div class="px-5 py-5 flex items-end justify-between border-t border-slate-300 text-[11px]">
-        <div>
+      <div class="px-3 py-2.5 flex items-end justify-between gap-3 border-t border-slate-300 text-[10px]">
+        <div class="min-w-0">
           <div class="font-bold text-slate-700">Total Net Disbursement in Words:</div>
-          <div class="italic font-semibold text-slate-800">Rupees ${numberToIndianWords(Math.max(0, totNet))}</div>
+          <div class="italic font-semibold text-slate-800">Rupees ${numberToIndianWords(Math.max(0, totals.net))}</div>
         </div>
-        <div class="flex flex-wrap items-end gap-4">
-          ${m.stamp ? `<img src="${NCSS_STAMP}" alt="N.C.S.S. Official Stamp" class="w-24 h-24 object-contain opacity-95 -rotate-3" />` : ''}
+        <div class="flex flex-wrap items-end gap-3 shrink-0">
+          ${m.stamp ? `<img src="${NCSS_STAMP}" alt="N.C.S.S. Official Stamp" class="w-16 h-16 object-contain opacity-95 -rotate-3" />` : ''}
           ${(m.accountant || m.blankAccountant) ? `
-            <div class="text-center min-w-[130px]">
-              <div class="h-[58px] flex items-end justify-center mb-1">
-                ${m.accountant ? `<img src="${NCSS_ACCOUNTANT_STAMP}" alt="Accountant Stamp" class="h-14 w-auto object-contain mx-auto" />` : ''}
+            <div class="text-center min-w-[100px]">
+              <div class="h-11 flex items-end justify-center mb-0.5">
+                ${m.accountant ? `<img src="${NCSS_ACCOUNTANT_STAMP}" alt="Accountant Stamp" class="h-11 w-auto object-contain mx-auto" />` : ''}
               </div>
-              <div class="text-[10px] font-bold text-slate-900 border-t border-slate-800 pt-1 uppercase">ACCOUNTANT</div>
-              <div class="text-[9px] text-slate-500">N.C.S.S. Pvt. Ltd. (OPC)</div>
+              <div class="text-[9px] font-bold text-slate-900 border-t border-slate-800 pt-0.5 uppercase">ACCOUNTANT</div>
             </div>` : ''}
           ${(m.ceo || m.blankCeo) ? `
-            <div class="text-center min-w-[165px]">
-              <div class="h-[58px] flex items-end justify-center mb-1">
-                ${m.ceo ? `<img src="${NCSS_CEO_STAMP}" alt="CEO Stamp" class="h-14 w-auto object-contain mx-auto" />` : ''}
+            <div class="text-center min-w-[125px]">
+              <div class="h-11 flex items-end justify-center mb-0.5">
+                ${m.ceo ? `<img src="${NCSS_CEO_STAMP}" alt="CEO Stamp" class="h-11 w-auto object-contain mx-auto" />` : ''}
               </div>
-              <div class="font-bold text-slate-900 border-t border-slate-800 pt-1 uppercase">CHIEF EXECUTIVE OFFICER</div>
-              <div class="text-[9px] text-slate-500">N.C.S.S. Pvt. Ltd. (OPC)</div>
+              <div class="text-[9px] font-bold text-slate-900 border-t border-slate-800 pt-0.5 uppercase">CHIEF EXECUTIVE OFFICER</div>
             </div>` : ''}
           ${(m.signature || m.blankSignature || (!m.ceo && !m.blankCeo)) ? `
-            <div class="text-center min-w-[165px]">
-              <div class="h-[58px] flex items-end justify-center mb-1">
-                ${m.signature ? `<img src="${NCSS_SIGNATURE}" alt="Authorized Signatory" class="h-14 w-auto object-contain mx-auto" />` : ''}
+            <div class="text-center min-w-[125px]">
+              <div class="h-11 flex items-end justify-center mb-0.5">
+                ${m.signature ? `<img src="${NCSS_SIGNATURE}" alt="Authorized Signatory" class="h-11 w-auto object-contain mx-auto" />` : ''}
               </div>
-              <div class="font-bold text-slate-900 border-t border-slate-800 pt-1 uppercase">AUTHORISED SIGNATORY</div>
-              <div class="text-[9px] text-slate-500">Navjawan Commando Security Services Pvt. Ltd. (OPC)</div>
+              <div class="text-[9px] font-bold text-slate-900 border-t border-slate-800 pt-0.5 uppercase">AUTHORISED SIGNATORY</div>
             </div>` : ''}
         </div>
       </div>
     </div>`;
 
-  openModal('modal-payment-pdf');
-  if (autoJpg) {
-    setTimeout(() => {
-      const el = document.querySelector('#payment-print-area > div') || document.getElementById('payment-print-area');
-      downloadElementAsJPG(el, `NCSS_PaymentSheet_${site ? site.name : 'All_Sites'}_${month}`, { expandWidth: true, minWidth: 1080, grayscale: isGray });
-    }, 200);
-  }
+  safeIcons();
 }
 
 function printPaymentPDF() {
   const el = document.querySelector('#payment-print-area > div') || document.getElementById('payment-print-area');
-  const site = paySelectedSite === 'ALL' ? null : state.sites.find(s => s.id === paySelectedSite);
+  const orient = (payPrintModalState && payPrintModalState.orientation === 'landscape') ? 'landscape' : 'portrait';
   ncssPrintElementOnce(el, {
-    orientation: 'landscape',
-    margin: '5mm',
+    orientation: orient,
+    margin: '4mm',
     grayscale: Boolean(lastPaymentModalMarks?.grayscale),
-    docTitle: `NCSS_PaymentSheet_${site ? site.name : 'All_Sites'}_${paySelectedMonth}`
+    docTitle: getActivePaymentPrintFilename()
   });
 }
-
-
