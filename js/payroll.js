@@ -256,8 +256,55 @@ function syncPaymentSheetFromAttendanceAndAdvances(siteId, month, silent = false
   }
 }
 
-// Instant Hover / Tap Tooltip for Multi-Site Duty Breakdown (e.g., Site 1 = 5, Site 2 = 5, Site 3 = 5)
+// Instant Hover Tooltip + Inline No-Print Site-Wise Monthly Salary Editor for Multi-Site Guards
 let __ncssPinnedDutyTip = false;
+const payExpandedSiteWageRows = new Set();
+
+function toggleMultiSiteWageBox(psId, pk) {
+  hideHoverTip();
+  __ncssPinnedDutyTip = false;
+  const key = `${psId}__${pk}`;
+  if (payExpandedSiteWageRows.has(key)) payExpandedSiteWageRows.delete(key);
+  else payExpandedSiteWageRows.add(key);
+  renderMain();
+}
+
+function updatePaymentRowSiteSalary(psId, pk, targetSiteId, val) {
+  if (isPaymentSheetLockedGuard(psId)) return;
+  const ps = state.paymentSheets.find(x => x.id === psId);
+  const row = ps?.rows.find(r => r.pk === pk);
+  if (!ps || !row) return;
+  ensureDirtySnapshot('payment');
+  const bd = getPaymentRowSiteBreakdown(row, ps.siteId, ps.month);
+  if (!Array.isArray(row.siteBreakdown) || row.siteBreakdown.length < 2) {
+    row.siteBreakdown = bd.breakdown;
+  }
+  if (!row.siteSalaries || typeof row.siteSalaries !== 'object') {
+    row.siteSalaries = {};
+    row.siteBreakdown.forEach(b => {
+      row.siteSalaries[b.siteId] = Math.max(0, Number(row.monthlySalary) || 0);
+    });
+  }
+  row.siteSalaries[targetSiteId] = Math.max(0, Number(val) || 0);
+  row.esicOverride = null; // Auto-recalculate ESIC on updated combined earned money
+  payExpandedSiteWageRows.add(`${psId}__${pk}`);
+  paymentDirtyCount++;
+  renderMain();
+}
+
+function resetPaymentRowSiteSalaries(psId, pk) {
+  if (isPaymentSheetLockedGuard(psId)) return;
+  const ps = state.paymentSheets.find(x => x.id === psId);
+  const row = ps?.rows.find(r => r.pk === pk);
+  if (!ps || !row) return;
+  ensureDirtySnapshot('payment');
+  delete row.siteSalaries;
+  row.esicOverride = null;
+  paymentDirtyCount++;
+  renderMain();
+  showToast('Reset to single monthly salary rate across all sites.', 'info');
+}
+
 function showMultiSiteDutyTip(ev, psId, pk, isClick = false) {
   if (ev && isClick) ev.stopPropagation();
   const ps = (state.paymentSheets || []).find(x => x.id === psId);
@@ -266,28 +313,37 @@ function showMultiSiteDutyTip(ev, psId, pk, isClick = false) {
   const p = getPersonnelByPK(pk) || { name: 'Guard' };
   const info = getPaymentRowSiteBreakdown(row, ps.siteId, ps.month);
   if (!info.breakdown.length) return;
+  const dim = Math.max(1, Number(ps.monthDays) || daysInMonth(ps.month));
+  const c = computePaymentRowAmounts(row, dim);
 
-  const linesHtml = info.breakdown.map(b => `
-    <div class="flex items-center justify-between gap-4 py-0.5 border-b border-slate-700/60 last:border-0">
-      <span class="text-slate-200 font-medium">${escapeHtml(b.siteName)}</span>
-      <span class="font-mono font-extrabold text-gold-400 whitespace-nowrap">= ${b.days}</span>
-    </div>`).join('');
+  const linesHtml = info.breakdown.map(b => {
+    const se = (c.siteEarnings || []).find(x => x.siteId === b.siteId);
+    const rateBit = c.isSiteWiseRate && se
+      ? `<span class="text-[10px] text-slate-300 font-normal ml-1.5">(@ ₹${se.salary.toLocaleString('en-IN')}/mo &rarr; <strong class="text-emerald-300">₹${se.earned.toLocaleString('en-IN')}</strong>)</span>`
+      : '';
+    return `
+      <div class="flex items-center justify-between gap-3 py-0.5 border-b border-slate-700/60 last:border-0">
+        <span class="text-slate-200 font-medium">${escapeHtml(b.siteName)}</span>
+        <span class="font-mono font-extrabold text-gold-400 whitespace-nowrap">= ${b.days}d${rateBit}</span>
+      </div>`;
+  }).join('');
 
   const manualNote = (Number(row.workDays) !== info.totalDuties)
     ? `<div class="text-[9.5px] text-amber-300 mt-1">Sheet Days: ${row.workDays} (manually edited)</div>`
     : '';
 
   const html = `
-    <div class="space-y-1 min-w-[200px]">
+    <div class="space-y-1 min-w-[225px]">
       <div class="text-[10px] font-extrabold uppercase tracking-wider text-gold-400 border-b border-gold-400/30 pb-1">
         ${escapeHtml(p.name)} &bull; ${formatMonthLabel(ps.month)}
       </div>
       <div class="text-[11px]">${linesHtml}</div>
       <div class="flex items-center justify-between gap-3 pt-1 border-t border-gold-400/40 text-[11px] font-extrabold text-emerald-300">
-        <span>Total Combined Days</span>
-        <span class="font-mono">= ${info.totalDuties}</span>
+        <span>Total Combined</span>
+        <span class="font-mono">${info.totalDuties}d &bull; ₹${c.earned.toLocaleString('en-IN')}</span>
       </div>
       ${manualNote}
+      <div class="text-[9.5px] text-slate-400 pt-0.5">Click <strong>₹ Site Wages</strong> below name to set different salaries per site</div>
     </div>`;
 
   if (isClick) __ncssPinnedDutyTip = true;
@@ -387,7 +443,7 @@ function renderPaymentSheetPage() {
 
     return `
       <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-obsidian-800/40 text-xs">
-        <td class="px-3.5 py-2.5 min-w-[195px]">
+        <td class="px-3.5 py-2.5 min-w-[225px] align-top">
           <button type="button" onclick="openGuardLedgerModal('${p.pk}')" title="Click for full Guard Details, Attendance & Balance Ledger" class="font-bold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-gold-400 hover:underline text-left block transition">${p.name}</button>
           <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
             <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold ${p.rank==='S/S' ? 'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'}">${p.rank}</span>
@@ -395,31 +451,89 @@ function renderPaymentSheetPage() {
             ${(() => {
               const bd = getPaymentRowSiteBreakdown(row, siteId, paySelectedMonth);
               if (bd.isMultiSite) {
+                const isOpen = payExpandedSiteWageRows.has(`${psId}__${row.pk}`);
                 return `<button type="button"
                     onmouseenter="showMultiSiteDutyTip(event,'${psId}','${row.pk}')"
                     onmousemove="positionHoverTip(event)"
                     onmouseleave="hideMultiSiteDutyTip()"
-                    onclick="showMultiSiteDutyTip(event,'${psId}','${row.pk}',true)"
-                    class="no-print inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 hover:bg-amber-500 text-amber-900 hover:text-obsidian-950 dark:bg-gold-400/20 dark:hover:bg-gold-400 dark:text-gold-400 dark:hover:text-obsidian-950 border border-amber-300 dark:border-gold-400/45 text-[9.5px] font-extrabold transition cursor-help"
+                    onclick="toggleMultiSiteWageBox('${psId}','${row.pk}')"
+                    class="no-print inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 hover:bg-amber-500 text-amber-900 hover:text-obsidian-950 dark:bg-gold-400/20 dark:hover:bg-gold-400 dark:text-gold-400 dark:hover:text-obsidian-950 border border-amber-300 dark:border-gold-400/45 text-[9.5px] font-extrabold transition cursor-pointer"
                     aria-label="Multi-site duty breakdown">
                     <span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-500 dark:bg-gold-400 text-obsidian-950 text-[9px] font-black leading-none">i</span>
                     <span>${bd.siteCount} Sites</span>
+                  </button>
+                  <button type="button"
+                    onclick="toggleMultiSiteWageBox('${psId}','${row.pk}')"
+                    title="Enter different monthly salary for each site (hidden while printing)"
+                    class="no-print inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition ${
+                      c.isSiteWiseRate
+                        ? 'bg-emerald-100 hover:bg-emerald-600 text-emerald-800 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-300 border-emerald-400'
+                        : (isOpen
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white dark:bg-indigo-500/15 dark:text-indigo-300 border-indigo-300 dark:border-indigo-500/40')
+                    }">
+                    <span>${c.isSiteWiseRate ? '₹ Split Rate ✓' : (isOpen ? '₹ Hide Wages' : '₹ Site Wages')}</span>
                   </button>`;
               }
               return paySelectedSite === 'ALL' ? `<span class="text-[10px] text-slate-400">&bull; ${escapeHtml(sName)}</span>` : '';
             })()}
           </div>
+          ${(() => {
+            const bd = getPaymentRowSiteBreakdown(row, siteId, paySelectedMonth);
+            const isOpen = payExpandedSiteWageRows.has(`${psId}__${row.pk}`);
+            if (!bd.isMultiSite || !isOpen) return '';
+            const dimVal = Math.max(1, Number(monthDays) || 30);
+            const baseSalVal = Math.max(0, Number(row.monthlySalary) || 0);
+            const siteRowsHtml = bd.breakdown.map(b => {
+              const rawS = row.siteSalaries ? row.siteSalaries[b.siteId] : undefined;
+              const curSal = (rawS !== undefined && rawS !== null && rawS !== '') ? Math.max(0, Number(rawS) || 0) : baseSalVal;
+              const partEarned = Math.round(((Number(b.days) || 0) / dimVal) * curSal);
+              return `
+                <div class="flex items-center justify-between gap-1.5 py-1 border-b border-amber-200/60 dark:border-slate-800 last:border-0">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[10px] font-bold text-slate-800 dark:text-slate-200 truncate" title="${escapeHtml(b.siteName)}">${escapeHtml(b.siteName)}</div>
+                    <div class="text-[9px] font-mono text-slate-500">${b.days}d / ${dimVal}d &rarr; <strong class="text-emerald-700 dark:text-emerald-400">₹${partEarned.toLocaleString('en-IN')}</strong></div>
+                  </div>
+                  <div class="flex items-center gap-0.5 shrink-0">
+                    <span class="text-[9.5px] text-slate-400 font-bold">₹</span>
+                    <input type="number" min="0" step="any" value="${curSal}" ${rowLocked ? 'disabled' : ''}
+                      onchange="updatePaymentRowSiteSalary('${psId}','${row.pk}','${b.siteId}',this.value)"
+                      title="Monthly salary at ${escapeHtml(b.siteName)} (₹/month)"
+                      class="w-16 px-1.5 py-1 rounded-md bg-white dark:bg-obsidian-900 border border-amber-400 dark:border-gold-400/50 text-right font-mono font-bold text-[10.5px] text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none" />
+                  </div>
+                </div>`;
+            }).join('');
+            return `
+              <div class="no-print mt-2 p-2 rounded-xl bg-amber-50/90 dark:bg-obsidian-950 border border-amber-300 dark:border-gold-400/40 shadow-xs space-y-1">
+                <div class="flex items-center justify-between gap-1 pb-1 border-b border-amber-200 dark:border-slate-800">
+                  <span class="text-[9px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-gold-400">Per-Site Monthly Salary (Not Printed)</span>
+                  ${c.isSiteWiseRate && !rowLocked ? `<button type="button" onclick="resetPaymentRowSiteSalaries('${psId}','${row.pk}')" class="text-[9px] font-bold text-crimson-600 dark:text-red-400 hover:underline">Reset</button>` : ''}
+                </div>
+                ${siteRowsHtml}
+                <div class="flex items-center justify-between pt-1 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400">
+                  <span>Earned (${row.workDays}d):</span>
+                  <span class="font-mono">₹${c.earned.toLocaleString('en-IN')}</span>
+                </div>
+              </div>`;
+          })()}
         </td>
-        <td class="px-2 py-2 text-center">
+        <td class="px-2 py-2 text-center align-top">
           <input type="number" min="0" max="62" step="0.5" value="${row.workDays}" ${rowLocked ? 'disabled' : ''} onchange="updatePaymentRowField('${psId}','${row.pk}','workDays',this.value)"
             class="w-14 px-1.5 py-1.5 rounded-lg bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-slate-700 text-center font-mono font-bold text-xs focus:border-amber-500 focus:outline-none" />
         </td>
-        <td class="px-2 py-2 text-center">
-          <input type="number" min="0" step="any" value="${row.monthlySalary}" ${rowLocked ? 'disabled' : ''} onchange="updatePaymentRowField('${psId}','${row.pk}','monthlySalary',this.value)" title="Monthly / Gross Salary (₹)"
-            class="w-20 px-1.5 py-1.5 rounded-lg bg-amber-50/70 dark:bg-obsidian-950 border border-amber-400 text-right font-mono font-bold text-xs focus:border-amber-500 focus:outline-none" />
+        <td class="px-2 py-2 text-center align-top">
+          ${c.isSiteWiseRate ? `
+            <button type="button" onclick="toggleMultiSiteWageBox('${psId}','${row.pk}')" title="Per-site salaries active — click to edit below guard name"
+              class="w-20 px-1.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-400 text-center transition hover:bg-emerald-100">
+              <div class="font-mono font-extrabold text-[11px] text-emerald-800 dark:text-emerald-300">₹${c.effectiveMonthlySalary.toLocaleString('en-IN')}</div>
+              <div class="no-print text-[8.5px] font-bold text-emerald-700 dark:text-emerald-400 leading-tight">Split Rate ✎</div>
+            </button>` : `
+            <input type="number" min="0" step="any" value="${row.monthlySalary}" ${rowLocked ? 'disabled' : ''} onchange="updatePaymentRowField('${psId}','${row.pk}','monthlySalary',this.value)" title="Monthly / Gross Salary (₹)"
+              class="w-20 px-1.5 py-1.5 rounded-lg bg-amber-50/70 dark:bg-obsidian-950 border border-amber-400 text-right font-mono font-bold text-xs focus:border-amber-500 focus:outline-none" />`}
         </td>
-        <td class="px-2.5 py-2 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
-          ₹${c.earned.toLocaleString('en-IN')}
+        <td class="px-2.5 py-2 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap align-top">
+          <div>₹${c.earned.toLocaleString('en-IN')}</div>
+          ${c.isSiteWiseRate ? `<div class="no-print text-[8.5px] font-sans font-bold text-emerald-600 dark:text-emerald-400">Site-wise calc</div>` : ''}
         </td>
 
         <!-- Editable Basic Pay (Reference Base for EPF Calculation; ESIC uses Earned Money) -->
@@ -1313,7 +1427,7 @@ function openGuardPayModal(psId, pk) {
           <tbody>
             <tr>
               <td class="border border-slate-300 px-2.5 py-1.5">Monthly Salary Rate</td>
-              <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono">₹${(Number(row.monthlySalary) || 0).toLocaleString('en-IN')}</td>
+              <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono">₹${(c.effectiveMonthlySalary || Number(row.monthlySalary) || 0).toLocaleString('en-IN')}</td>
               <td class="border border-slate-300 px-2.5 py-1.5">EPF (on Basic Pay)</td>
               <td class="border border-slate-300 px-2.5 py-1.5 text-right font-mono">₹${c.epfAmt.toLocaleString('en-IN')}</td>
             </tr>
@@ -3259,7 +3373,7 @@ function gatherPaymentExportRows(siteId, month) {
       list.push({
         code: p.code, name: p.name, rank: p.rank,
         siteName: site?.name || '', workDays: row.workDays, monthDays: dim,
-        minWages: Number(row.minWages) || 0, monthlySalary: Number(row.monthlySalary) || 0,
+        minWages: Number(row.minWages) || 0, monthlySalary: c.effectiveMonthlySalary || Number(row.monthlySalary) || 0,
         earned: c.earned, basicPay: c.basicPay, epfAmt: c.epfAmt, esicAmt: c.esicAmt,
         advBalance: advInfo.scheduledThisMonth, prevDues: advInfo.carryForward,
         advanceCut: c.advanceCut, dressDed: c.dressDed, insuranceDed: c.insuranceDed,

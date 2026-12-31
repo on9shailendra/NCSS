@@ -1614,9 +1614,57 @@ function computeTenureLabel(joinDate, leaveDate = '') {
   return `${Math.max(1, rem)} mo`;
 }
 
+function hasCustomSiteSalaries(row) {
+  if (!row || !row.siteSalaries || typeof row.siteSalaries !== 'object') return false;
+  if (!Array.isArray(row.siteBreakdown) || row.siteBreakdown.length < 2) return false;
+  const baseSal = Number(row.monthlySalary) || 0;
+  return row.siteBreakdown.some(b => {
+    const v = row.siteSalaries[b.siteId];
+    return v !== undefined && v !== null && v !== '' && Number(v) !== baseSal;
+  });
+}
+
 function computePaymentRowAmounts(row, monthDays) {
   const dim = Math.max(1, Number(monthDays) || 30);
-  const earned = Math.round(((Number(row.workDays) || 0) / dim) * (Number(row.monthlySalary) || 0));
+  const baseSal = Math.max(0, Number(row.monthlySalary) || 0);
+  const workDaysNum = Number(row.workDays) || 0;
+
+  let earned = Math.round((workDaysNum / dim) * baseSal);
+  let effectiveMonthlySalary = baseSal;
+  let isSiteWiseRate = false;
+  let siteEarnings = [];
+
+  if (Array.isArray(row.siteBreakdown) && row.siteBreakdown.length > 1) {
+    const customActive = hasCustomSiteSalaries(row);
+    let bdDaysSum = 0;
+    let weightedSalSum = 0;
+    let bdEarnedSum = 0;
+    siteEarnings = row.siteBreakdown.map(b => {
+      const d = Math.max(0, Number(b.days) || 0);
+      const rawSal = row.siteSalaries ? row.siteSalaries[b.siteId] : undefined;
+      const sal = (rawSal !== undefined && rawSal !== null && rawSal !== '') ? Math.max(0, Number(rawSal) || 0) : baseSal;
+      const sEarned = Math.round((d / dim) * sal);
+      bdDaysSum += d;
+      weightedSalSum += d * sal;
+      bdEarnedSum += sEarned;
+      return {
+        siteId: b.siteId,
+        siteName: (state?.sites || []).find(s => s.id === b.siteId)?.name || b.siteName || 'Site',
+        days: d,
+        salary: sal,
+        earned: sEarned
+      };
+    });
+
+    if (customActive) {
+      isSiteWiseRate = true;
+      const deltaDays = workDaysNum - bdDaysSum;
+      const deltaEarned = deltaDays !== 0 ? Math.round((deltaDays / dim) * baseSal) : 0;
+      earned = Math.max(0, bdEarnedSum + deltaEarned);
+      effectiveMonthlySalary = bdDaysSum > 0 ? Math.round(weightedSalSum / bdDaysSum) : baseSal;
+    }
+  }
+
   const masterP = getPersonnelByPK(row.pk);
   const basicPay = (row.basicPay !== undefined && row.basicPay !== null && row.basicPay !== '')
     ? Math.max(0, Number(row.basicPay) || 0)
@@ -1644,7 +1692,8 @@ function computePaymentRowAmounts(row, monthDays) {
   const netPayable = earned - epfAmt - esicAmt - advanceCut - extraChargesTotal;
   const companyTotalOutflow = earned + employerEpfAmt + employerEsicAmt;
   return {
-    dim, earned, basicPay, epfOn, esicOn, epfAmt, employerEpfAmt, esicAmt, employerEsicAmt,
+    dim, earned, effectiveMonthlySalary, isSiteWiseRate, siteEarnings,
+    basicPay, epfOn, esicOn, epfAmt, employerEpfAmt, esicAmt, employerEsicAmt,
     advanceCut, dressDed, insuranceDed, regDed, otherDed, extraChargesTotal,
     netPayable, companyTotalOutflow
   };
@@ -2113,6 +2162,16 @@ function consolidateMultiSitePaymentSheetsForMonth(month, options = {}) {
           baseRow.esicOverride = null;
         }
         baseRow.siteBreakdown = mergedBreakdown;
+        // Preserve per-site monthly salaries if duplicate site rows had different rates
+        const distinctSals = new Set(matches.map(m => Number(m.row.monthlySalary) || 0));
+        if (distinctSals.size > 1) {
+          if (!baseRow.siteSalaries || typeof baseRow.siteSalaries !== 'object') baseRow.siteSalaries = {};
+          matches.forEach(m => {
+            if (baseRow.siteSalaries[m.ps.siteId] === undefined) {
+              baseRow.siteSalaries[m.ps.siteId] = Number(m.row.monthlySalary) || 0;
+            }
+          });
+        }
         // Preserve statutory flags and non-zero deductions once (never triple-deduct)
         matches.forEach(m => {
           if (m.row === baseRow) return;

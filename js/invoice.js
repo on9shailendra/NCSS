@@ -1681,22 +1681,31 @@ function computeIndividualSitePnl(siteId, periodKey) {
   pSheets.forEach(ps => {
     const dim = Math.max(1, Number(ps.monthDays) || daysInMonth(ps.month));
     (ps.rows || []).forEach(row => {
+      const c = computePaymentRowAmounts(row, dim);
       let share = 0;
+      let exactSiteEarned = null;
       if (siteId === 'ALL') {
         share = 1;
       } else {
         const bd = getPaymentRowSiteBreakdown(row, ps.siteId, ps.month);
         if (bd.isMultiSite && bd.totalDuties > 0) {
           const sitePart = bd.breakdown.find(b => b.siteId === siteId);
-          share = sitePart ? (Number(sitePart.days) || 0) / bd.totalDuties : 0;
+          if (sitePart) {
+            const se = (c.siteEarnings || []).find(x => x.siteId === siteId);
+            if (c.isSiteWiseRate && se) {
+              exactSiteEarned = se.earned;
+              share = c.earned > 0 ? (se.earned / c.earned) : ((Number(sitePart.days) || 0) / bd.totalDuties);
+            } else {
+              share = (Number(sitePart.days) || 0) / bd.totalDuties;
+            }
+          }
         } else {
           share = (ps.siteId === siteId) ? 1 : 0;
         }
       }
-      if (share <= 0) return;
-      const c = computePaymentRowAmounts(row, dim);
+      if (share <= 0 && !exactSiteEarned) return;
       guardCount++;
-      const sEarned = share === 1 ? c.earned : Math.round(c.earned * share);
+      const sEarned = exactSiteEarned !== null ? exactSiteEarned : (share === 1 ? c.earned : Math.round(c.earned * share));
       const sNet = share === 1 ? c.netPayable : Math.round(c.netPayable * share);
       guardEarned += sEarned;
       guardNetPayable += sNet;

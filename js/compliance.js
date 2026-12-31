@@ -154,7 +154,7 @@ function gatherMonthlyEpfStaffFromPayroll(month, applyCap15k = true, pctCfg = DE
       const p = getPersonnelByPK(pRow.pk) || { pk: pRow.pk, name: 'Unknown Staff', code: '', uan: '', rank: 'S/G' };
       const wd = Math.max(0, Number(pRow.workDays) || 0);
       const earnedGross = Math.max(0, Math.round(calc.earned));
-      const rowMonthlySal = Math.max(0, Math.round(Number(pRow.monthlySalary) || Number(p.monthlySalary) || 0));
+      const rowMonthlySal = Math.max(0, Math.round(Number(calc.effectiveMonthlySalary) || Number(pRow.monthlySalary) || Number(p.monthlySalary) || 0));
 
       if (!byPk.has(pRow.pk)) {
         byPk.set(pRow.pk, {
