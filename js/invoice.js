@@ -1000,69 +1000,51 @@ function refreshInvoicePreview(forceApproved = null, forceApprovedBy = null, mar
     return;
   }
 
-  // Build Right-Side Summary Rows Dynamically (NEVER show same Total/Sub-Total number twice!)
+  // Build Right-Side Summary Rows (Restores Service Charge, Taxable Total, GST/CGST/SGST/IGST, Round Off & Grand Total — with Single SUB-TOTAL, NO Duplicate Total!)
   const execSummaryRows = [];
-  if (!inv.gstApplied) {
-    // Non-GST Normal Bill: Clean & concise — if no Service Charge, show ONLY ONE SUB-TOTAL row!
-    if (t.serviceAmt > 0) {
-      execSummaryRows.push(`
-        <td colspan="2" class="px-2.5 py-1.5 font-bold text-center text-[10.5px] text-slate-700">SUB-TOTAL</td>
-        <td class="px-2.5 py-1.5 font-mono font-bold text-right text-[11px]">${fmtRound0(t.subTotal)}</td>`);
-      execSummaryRows.push(`
-        <td colspan="2" class="px-2.5 py-1.5 font-bold text-center text-[10.5px] text-slate-700">SERVICE CHARGE @ ${inv.servicePct}%</td>
-        <td class="px-2.5 py-1.5 font-mono font-bold text-right text-[11px]">${fmtRound0(t.serviceAmt)}</td>`);
-      if (t.roundOff !== 0) {
-        execSummaryRows.push(`
-          <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-600">ROUND OFF</td>
-          <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmtRound0(t.roundOff)}</td>`);
-      }
-      execSummaryRows.push(`
-        <td colspan="2" class="px-2.5 py-2.5 font-display text-sm font-bold text-center tracking-widest ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">GRAND TOTAL</td>
-        <td class="px-2.5 py-2.5 font-mono font-extrabold text-right text-sm ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">₹${fmtRound0(t.grandTotal)}</td>`);
-    } else {
-      if (t.roundOff !== 0) {
-        execSummaryRows.push(`
-          <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-600">ROUND OFF</td>
-          <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmtRound0(t.roundOff)}</td>`);
-      }
-      execSummaryRows.push(`
-        <td colspan="2" class="px-2.5 py-3 font-display text-sm font-bold text-center tracking-widest ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">SUB-TOTAL</td>
-        <td class="px-2.5 py-3 font-mono font-extrabold text-right text-base ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">₹${fmtRound0(t.grandTotal)}</td>`);
-    }
-  } else {
-    // Fallback if GST is enabled in executive format
-    execSummaryRows.push(`
-      <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-700">SUB-TOTAL</td>
-      <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.subTotal)}</td>`);
-    if (t.serviceAmt > 0) {
-      execSummaryRows.push(`
-        <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-700">SERVICE CHARGE @ ${inv.servicePct}%</td>
-        <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.serviceAmt)}</td>`);
-    }
+  execSummaryRows.push(`
+    <td colspan="2" class="px-2.5 py-1.5 font-extrabold text-center text-[10.5px] ${isGray ? 'bg-slate-100 text-slate-950' : 'bg-amber-50/90 text-amber-950'}">SUB-TOTAL</td>
+    <td class="px-2.5 py-1.5 font-mono font-extrabold text-right text-[11px] ${isGray ? 'bg-slate-100 text-slate-950' : 'bg-amber-50/90 text-slate-900'}">${fmtRound0(t.subTotal)}</td>`);
+  execSummaryRows.push(`
+    <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-700">SERVICE CHARGE @ ${inv.servicePct}%</td>
+    <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.serviceAmt)}</td>`);
+  execSummaryRows.push(`
+    <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] bg-slate-50 text-slate-800">TAXABLE TOTAL</td>
+    <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px] bg-slate-50">${fmtRound0(t.taxableTotal)}</td>`);
+
+  let execTaxAdded = 0;
+  if (inv.gstApplied) {
     if (inv.cgstOn) {
+      execTaxAdded++;
       execSummaryRows.push(`
         <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px]">CGST @ ${inv.cgstRate}%</td>
         <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.cgstAmt)}</td>`);
     }
     if (inv.sgstOn) {
+      execTaxAdded++;
       execSummaryRows.push(`
         <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px]">SGST @ ${inv.sgstRate}%</td>
         <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.sgstAmt)}</td>`);
     }
     if (inv.igstOn) {
+      execTaxAdded++;
       execSummaryRows.push(`
         <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px]">IGST @ ${inv.igstRate}%</td>
         <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${fmtRound0(t.igstAmt)}</td>`);
     }
-    if (t.roundOff !== 0) {
-      execSummaryRows.push(`
-        <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-600">ROUND OFF</td>
-        <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmtRound0(t.roundOff)}</td>`);
-    }
-    execSummaryRows.push(`
-      <td colspan="2" class="px-2.5 py-2 font-display text-sm font-bold text-center tracking-widest ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">GRAND TOTAL</td>
-      <td class="px-2.5 py-2 font-mono font-extrabold text-right text-sm ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">₹${fmtRound0(t.grandTotal)}</td>`);
   }
+  if (execTaxAdded === 0) {
+    execSummaryRows.push(`
+      <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-500">GST (NOT APPLIED)</td>
+      <td class="px-2.5 py-1 font-mono text-right text-[11px] text-slate-500">0.00</td>`);
+  }
+
+  execSummaryRows.push(`
+    <td colspan="2" class="px-2.5 py-1 font-bold text-center text-[10.5px] text-slate-600">ROUND OFF</td>
+    <td class="px-2.5 py-1 font-mono font-bold text-right text-[11px]">${roundSign}${fmtRound0(t.roundOff)}</td>`);
+  execSummaryRows.push(`
+    <td colspan="2" class="px-2.5 py-2 font-display text-sm font-bold text-center tracking-widest ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">GRAND TOTAL</td>
+    <td class="px-2.5 py-2 font-mono font-extrabold text-right text-sm ${isGray ? 'bg-slate-200 text-slate-950' : 'bg-[#0B1120] text-[#F5B82E]'}">₹${fmtRound0(t.grandTotal)}</td>`);
 
   const execBankRowSpan = execSummaryRows.length;
   const execFirstRightRow = execSummaryRows[0] || '';

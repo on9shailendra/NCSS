@@ -1612,12 +1612,12 @@ function sanitizeEsicName(raw) {
 function formatEsicLwd(isoOrDmy) {
   const s = String(isoOrDmy || '').trim();
   if (!s) return '';
-  // YYYY-MM-DD -> DD/MM/YYYY
+  // YYYY-MM-DD -> DD-MM-YYYY (exact ESIC Employer Portal format)
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
-  // DD-MM-YYYY or DD/MM/YYYY -> DD/MM/YYYY
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  // DD-MM-YYYY or DD/MM/YYYY -> DD-MM-YYYY
   m = s.match(/^(\d{2})[-\/](\d{2})[-\/](\d{4})$/);
-  if (m) return `${m[1]}/${m[2]}/${m[3]}`;
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   return s;
 }
 
@@ -2452,25 +2452,29 @@ async function downloadEsicPortalExcel() {
   });
 
   // Row 2+: Pure ESIC Upload Data Rows
+  // CRITICAL ESIC PORTAL FIX: Leave Col F (Last Working Day) truly NULL/empty when blank — NEVER write "" (empty string) or ESIC throws "Invalid Date Format"!
   res.rows.forEach((r, idx) => {
     const row = ws.getRow(2 + idx);
     row.height = 20;
+    const lwdClean = formatEsicLwd(r.lastWorkingDay || '');
     const vals = [
       String(r.ipNumber || ''),
       String(r.ipName || ''),
       Number(r.paidDays) || 0,
       Number(r.totalWages) || 0,
       Number(r.reasonCode) || 0,
-      String(r.lastWorkingDay || '')
+      lwdClean ? lwdClean : null
     ];
     vals.forEach((val, ci) => {
       const cell = row.getCell(ci + 1);
-      cell.value = val;
       cell.font = { name: 'Calibri', size: 10 };
       cell.alignment = { vertical: 'middle', horizontal: ci === 1 ? 'left' : 'center' };
-      if (ci === 0 || ci === 5) cell.numFmt = '@'; // Keep 10-digit IP & DD/MM/YYYY as text
-      else if (ci === 2 || ci === 3 || ci === 4) cell.numFmt = '0';
       cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+      if (val !== null) {
+        cell.value = val;
+        if (ci === 0 || ci === 5) cell.numFmt = '@'; // Keep 10-digit IP & DD-MM-YYYY as text
+        else if (ci === 2 || ci === 3 || ci === 4) cell.numFmt = '0';
+      }
     });
   });
 
